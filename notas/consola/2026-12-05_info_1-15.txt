@@ -1,0 +1,361 @@
+===== 1
+info 1
+@
+Device address      : 1
+Manufacturer        : Pylon
+Device name         : US5000
+Board version       : V10R04
+Board               : NF4.E3
+Main Soft version   : B69.25.0.0
+Soft  version       : V2.0
+Boot  version       : V1.0
+Comm version        : V2.0
+Release Date        : 24-05-13
+Barcode             : Y240920C50340300
+
+Specification       : 48V/100AH
+Cell Number         : 15
+Max Dischg Curr     : -105000mA
+Max Charge Curr     : 105000mA
+EPONPort rate       : 1200
+Console Port rate   : 115200
+Customer Ver.ID     : STD   
+Command completed successfully
+$$
+pylon>
+===== 2
+info 2
+@
+Device address      : 2
+Manufacturer        : Pylon
+Device name         : US5000
+Board version       : V10R04
+Board               : NF4.E3
+Main Soft version   : B69.25.0.0
+Soft  version       : V2.0
+Boot  version       : V1.0
+Comm version        : V2.0
+Release Date        : 24-05-13
+Barcode             : Y240920C50340306
+
+Specification       : 48V/100AH
+Cell Number         : 15
+Max Dischg Curr     : -105000mA
+Max Charge Curr     : 105000mA
+EPONPort rate       : 1200
+Console Port rate   : 115200
+Customer Ver.ID     : STD   
+Command completed successfully
+$$
+
+===== 3
+info 3
+@
+Device address      : 3
+Manufacturer        : Pylon
+Device name         : US5000
+Board version       : V10R04
+Board               : NF4.E3
+Main Soft version   : B69.20.1.1
+Soft  version       : V1.9
+Boot  version       : V1.0
+Comm version        : V2.0
+Release Date        : 24-02-01
+Barcode             : Y240321C50590014
+
+Specification       : 48V/100AH
+Cell Number         : 15
+Max Dischg Curr     : -105000mA
+Max Charge Curr     : 105000mA
+EPONPort rate       : 1200
+Console Port rate   : 115200
+Command completed successfully
+$$
+
+===== 4
+info 4
+@
+Device address      : 4
+Manufacturer        : Pylon
+Device name         : US5000
+Board version       : V10R04
+Board               : NF4.E3
+Main Soft version   : B69.20.1.1
+Soft  version       : V1.9
+Boot  version       : V1.0
+Comm version        : V2.0
+Release Date        : 24-02-01
+Barcode             : Y240306C50140493
+
+Specification       : 48V/100AH
+Cell Number         : 15
+Max Dischg Curr     : -105000mA
+Max Charge Curr     : 105000mA
+EPONPort rate       : 1200
+Console Port rate   : 115200
+Command completed successfully
+$$
+
+===== 5
+info 5
+@
+Device address      : 5
+Manufacturer        : Pylon
+Device name         : US5000
+Board version       : V10R04
+Board               : NF4.E3
+Main Soft version   : B69.25.0.0
+Soft  version       : V2.0
+Boot  version       : V1.0
+Comm version        : V2.0
+Release Date        : 24-05-13
+Barcode             : Y240601C50730859
+
+Specification       : 48V/100AH
+Cell Number         : 15
+Max Dischg Curr     : -105000mA
+Max Charge Curr     : 105000mA
+EPONPort rate       : 1200
+Console Port rate   : 115200
+Customer Ver.ID     : STD   
+Command completed successfully
+$$
+
+===== 6
+info 6
+@
+Device address      : 6
+Manufacturer        : Pylon
+Device name         : US5000
+Board version       : V10R04
+Board               : NF4.E3
+Main Soft version   : B69.16.0.0
+Soft  version       : V1.3
+Boot  version       : V1.0
+Comm version        : V2.0
+Release Date        : 22-08-10
+Barcode             : Y230106C50172861
+
+Specification       : 48V/100AH
+Cell Number         : 15
+Max Dischg Curr     : -100000mA
+Max Charge Curr     : 100000mA
+EPONPort rate       : 1200
+Console Port rate   : 115200
+Command completed successfully
+$$
+
+===== 7
+info 7
+@
+Device address      : 7
+Manufacturer        : Pylon
+Device name         : US5000
+Board version       : V10R04
+Board               : NF4.E3
+Main Soft version   : B69.25.0.0
+Soft  version       : V2.0
+Boot  version       : V1.0
+Comm version        : V2.0
+Release Date        : 24-05-13
+Barcode             : Y240827C51590133
+
+Specification       : 48V/100AH
+Cell Number         : 15
+Max Dischg Curr     : -105000mA
+Max Charge Curr     : 105000mA
+EPONPort rate       : 1200
+Console Port rate   : 115200
+Customer Ver.ID     : STD   
+Command completed successfully
+$$
+
+===== 8
+info 8
+@
+Device address      : 8
+Manufacturer        : Pylon
+Device name         : US5000
+Board version       : V10R04
+Board               : NF4.E3
+Main Soft version   : B69.16.0.0
+Soft  version       : V1.3
+Boot  version       : V1.0
+Comm version        : V2.0
+Release Date        : 22-08-10
+Barcode             : Y230207C50480821
+
+Specification       : 48V/100AH
+Cell Number         : 15
+Max Dischg Curr     : -100000mA
+Max Charge Curr     : 100000mA
+EPONPort rate       : 1200
+Console Port rate   : 115200
+Command completed successfully
+$$
+
+===== 9
+info 9
+@
+Device address      : 9
+Manufacturer        : Pylon
+Device name         : US5000
+Board version       : V10R04
+Board               : NF4.E3
+Main Soft version   : B69.25.0.0
+Soft  version       : V2.0
+Boot  version       : V1.0
+Comm version        : V2.0
+Release Date        : 24-05-13
+Barcode             : Y240727C50860379
+
+Specification       : 48V/100AH
+Cell Number         : 15
+Max Dischg Curr     : -105000mA
+Max Charge Curr     : 105000mA
+EPONPort rate       : 1200
+Console Port rate   : 115200
+Customer Ver.ID     : STD   
+Command completed successfully
+$$
+
+===== 10
+info 10
+@
+Device address      : 10
+Manufacturer        : Pylon
+Device name         : US5000
+Board version       : V10R04
+Board               : NF4.E3
+Main Soft version   : B69.25.0.0
+Soft  version       : V2.0
+Boot  version       : V1.0
+Comm version        : V2.0
+Release Date        : 24-05-13
+Barcode             : Y240804C50010253
+
+Specification       : 48V/100AH
+Cell Number         : 15
+Max Dischg Curr     : -105000mA
+Max Charge Curr     : 105000mA
+EPONPort rate       : 1200
+Console Port rate   : 115200
+Customer Ver.ID     : STD   
+Command completed successfully
+$$
+pylon>
+===== 11
+info 11
+@
+Device address      : 11
+Manufacturer        : Pylon
+Device name         : US3000C
+Board version       : V10R04
+Main Soft version   : B68.5.0.0
+Soft  version       : V2.8
+Boot  version       : V2.1
+Comm version        : V2.0
+Release Date        : 22-09-02
+Barcode             : PPTCR05101705321
+
+Specification       : 48V/74AH
+Cell Number         : 15
+Max Dischg Curr     : -90000mA
+Max Charge Curr     : 90000mA
+EPONPort rate       : 1200
+Console Port rate   : 115200
+Command completed successfully
+$$
+
+===== 12
+info 12
+@
+Device address      : 12
+Manufacturer        : Pylon
+Device name         : US3000C
+Board version       : V10R04
+Main Soft version   : B68.5.0.0
+Soft  version       : V2.8
+Boot  version       : V2.1
+Comm version        : V2.0
+Release Date        : 22-09-02
+Barcode             : PPTCR05101705324
+
+Specification       : 48V/74AH
+Cell Number         : 15
+Max Dischg Curr     : -90000mA
+Max Charge Curr     : 90000mA
+EPONPort rate       : 1200
+Console Port rate   : 115200
+Command completed successfully
+$$
+
+===== 13
+info 13
+@
+Device address      : 13
+Manufacturer        : Pylon
+Device name         : US3000C
+Board version       : V10R04
+Main Soft version   : B68.5.0.0
+Soft  version       : V2.8
+Boot  version       : V2.0
+Comm version        : V2.0
+Release Date        : 22-09-02
+Barcode             : PPTCR05101605266
+
+Specification       : 48V/74AH
+Cell Number         : 15
+Max Dischg Curr     : -90000mA
+Max Charge Curr     : 90000mA
+EPONPort rate       : 1200
+Console Port rate   : 115200
+Command completed successfully
+$$
+
+===== 14
+info 14
+@
+Device address      : 14
+Manufacturer        : Pylon
+Device name         : US3000C
+Board version       : V10R04
+Main Soft version   : B68.5.0.0
+Soft  version       : V2.8
+Boot  version       : V2.0
+Comm version        : V2.0
+Release Date        : 22-09-02
+Barcode             : PPTCR05101605278
+
+Specification       : 48V/74AH
+Cell Number         : 15
+Max Dischg Curr     : -90000mA
+Max Charge Curr     : 90000mA
+EPONPort rate       : 1200
+Console Port rate   : 115200
+Command completed successfully
+$$
+pylon>
+===== 15
+info 15
+@
+Device address      : 15
+Manufacturer        : Pylon
+Device name         : US3000C
+Board version       : V10R04
+Main Soft version   : B68.5.0.0
+Soft  version       : V2.8
+Boot  version       : V2.0
+Comm version        : V2.0
+Release Date        : 22-09-02
+Barcode             : PPTCR05101605267
+
+Specification       : 48V/74AH
+Cell Number         : 15
+Max Dischg Curr     : -90000mA
+Max Charge Curr     : 90000mA
+EPONPort rate       : 1200
+Console Port rate   : 115200
+Command completed successfully
+$$
+
