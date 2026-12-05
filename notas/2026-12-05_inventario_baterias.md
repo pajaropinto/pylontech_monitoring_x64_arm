@@ -27,3 +27,10 @@ Todas: fabricante Pylon, 15 celdas, consola a 115200, puerto EPON a 1200, Custom
 - **US5000** (baterías 1–10; serie con "C5" en posiciones 8–9 y placa NF4.E3): la versión más alta documentada públicamente es **B69.25.0.0 / V2.0 (2024-05-13)**, la que ya tienen 1, 2, 5, 7, 9 y 10. Un foro (Power Forum) menciona una "V2.3" para series C5 y placa E3 (no verificada). La guía de Pylontech: para series "C5" usar el .zip completo con BatteryView ≥ 3.0.28. Descarga en el distribuidor Effekta (página "Firmware update for US5000", actualizada 2026-03-19, sin número de versión visible).
 - **US3000C** (baterías 11–15; firmware B68.5.0.0 / V2.8, 2022): la versión citada como actual es **V3.1** (un usuario la ve como B68.11.0.0); también circulan B68.6 y B68.8. Effekta "Firmware update for US2000C, 3000C" (actualizada 2026-01-27). **Ojo**: firmware de chip nuevo y viejo no son intercambiables (el nº de serie lo indica; un firmware equivocado inutiliza la batería). Nuestras series (PPTCR…) no siguen el formato de esa nota: confirmar con el distribuidor.
 - Recomendación: pedir los ficheros oficiales a Pylontech/distribuidor con los números de serie; no usar ficheros de foros.
+
+## US3000C: qué chip y qué firmware (2026-12-05, con la nota de Effekta de 2022-03-01 y las etiquetas físicas comprobadas por Fernan)
+
+- Posiciones 8–9 del número de serie: **"10"** en las cinco (PPTCR05**10**1…), no "E2" ni "C3" → **chip antiguo**.
+- Lo confirma el firmware que llevan: V2.8 (rama `us_c_V2.x` del chip antiguo); el chip nuevo lleva la rama `US_C_NT_V1.x` / `US_E2C3`.
+- Firmware adecuado: rama **chip antiguo**. Según la respuesta de soporte de Pylontech citada en Power Forum: no E2/C3 → `US_C_V3.1_Crc.bin` (E2/C3 → `US_E2C3_V2.5_Crc.bin`). Tablas más antiguas (Effekta/offgridtec, paquete "NT1.7+2.8") daban V2.8 como última del chip antiguo, que es la que ya tienen.
+- **Nunca** instalar ficheros `NT_V1.x` ni `E2C3` en estas baterías (las inutiliza). Pedir confirmación del fichero `US_C_V3.1` al distribuidor antes de actualizar.
