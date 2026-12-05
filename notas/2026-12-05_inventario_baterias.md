@@ -34,3 +34,10 @@ Todas: fabricante Pylon, 15 celdas, consola a 115200, puerto EPON a 1200, Custom
 - Lo confirma el firmware que llevan: V2.8 (rama `us_c_V2.x` del chip antiguo); el chip nuevo lleva la rama `US_C_NT_V1.x` / `US_E2C3`.
 - Firmware adecuado: rama **chip antiguo**. Según la respuesta de soporte de Pylontech citada en Power Forum: no E2/C3 → `US_C_V3.1_Crc.bin` (E2/C3 → `US_E2C3_V2.5_Crc.bin`). Tablas más antiguas (Effekta/offgridtec, paquete "NT1.7+2.8") daban V2.8 como última del chip antiguo, que es la que ya tienen.
 - **Nunca** instalar ficheros `NT_V1.x` ni `E2C3` en estas baterías (las inutiliza). Pedir confirmación del fichero `US_C_V3.1` al distribuidor antes de actualizar.
+
+## Paquetes de Effekta que tiene Fernan (`Escritorio/FIRMWARE/US3000C/`, revisados 2026-12-05, sin instalar nada)
+
+- `Firmwareupdate-Pylontech-US2000_3000-V6_1.zip` → contiene `US2000_C3000C_C_V3.1&E2_2.5.zip` (dentro: `US_C_V3.1_Crc.bin` chip antiguo y `US_E2_V2.5_Crc.bin` chip nuevo), `UpdateTool V1.0.10_3.zip` e instrucciones (alemán). **Es el adecuado para las US3000C**: cargar el zip interior **sin descomprimir** en el Update Tool, que detecta el chip y aplicará la V3.1.
+- `Firmwareupdate-Pylontech-US2000_3000_Typ-D_V7.zip` → añade `US_D_NT_V1.5_Crc.bin`, que es para la serie **Typ D** (US2000D/US3000D): **no** sirve para las US3000C.
+- La tabla de Effekta (V6/V7) da para US5000 con "C5" en las posiciones 8–9 (nuestras 1–10, placa E3) el fichero `US_E3_V2.3_Crc.bin` (las nuestras van con V2.0).
+- Requisitos según Effekta: PC con Windows, Update Tool V1.0.10, conversor USB–RS232 (no todos funcionan) y cable SubD9–RJ45 al puerto Console de cada batería. Effekta indica consultar con el distribuidor antes (garantía).
