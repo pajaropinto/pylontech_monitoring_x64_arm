@@ -708,6 +708,50 @@ StatData parse_stat_reply(const string &reply, int expected_addr) {
   return d;
 }
 
+// --- "info N": identificación del módulo. Se comprueba "Device address N".
+struct InfoData {
+  bool ok = false;
+  string serial;      // "Barcode"
+  string firmware;    // "Soft  version" (p. ej. V2.0)
+  string firmware_main; // "Main Soft version" (p. ej. B69.25.0.0)
+  string model;       // "Device name" (US5000, US3000C...)
+  double nominal_ah = -1; // de "Specification" (48V/100AH -> 100)
+};
+InfoData parse_info_reply(const string &reply, int expected_addr) {
+  InfoData d;
+  istringstream iss(reply);
+  string line;
+  int addr = -1;
+  while (getline(iss, line)) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    size_t colon = line.find(':');
+    if (colon == string::npos) continue;
+    string key = line.substr(0, colon);
+    while (!key.empty() && key.back() == ' ') key.pop_back();
+    string val = line.substr(colon + 1);
+    size_t b = val.find_first_not_of(" \t");
+    val = b == string::npos ? "" : val.substr(b);
+    while (!val.empty() && (val.back() == ' ' || val.back() == '\t')) val.pop_back();
+    if (key == "Device address") {
+      try { addr = stoi(val); } catch (...) {}
+    } else if (key == "Barcode") d.serial = val;
+    else if (key == "Soft  version" || key == "Soft version") d.firmware = val;
+    else if (key == "Main Soft version") d.firmware_main = val;
+    else if (key == "Device name") d.model = val;
+    else if (key == "Specification") {
+      // "48V/100AH": el número que va antes de "AH"
+      size_t ah = val.find("AH");
+      size_t sl = val.find('/');
+      if (ah != string::npos && sl != string::npos && sl < ah) {
+        try { d.nominal_ah = stod(val.substr(sl + 1, ah - sl - 1)); } catch (...) {}
+      }
+    }
+  }
+  // Solo se acepta si es de esta batería y trae número de serie y firmware
+  d.ok = addr == expected_addr && !d.serial.empty() && !d.firmware.empty();
+  return d;
+}
+
 // Contadores de protecciones del BMS que se suman en "eventos de protección"
 static const char *PROT_COUNTERS[] = {
     "COC Times", "COC2 Times", "DOC Times", "DOC2 Times", "COCA Times", "DOCA Times",
@@ -845,6 +889,7 @@ struct BatteryData {
   int soh = -1;                // SOH del BMS (de "stat N")
   long prot_events = -1;       // suma de contadores de protección (de "stat N")
   bool had_cell_alarm = false; // se publicó una alarma de celda que aún no se ha limpiado
+  InfoData info;               // de "info N" (número de serie, firmware, modelo)
 };
 vector<BatteryData> g_batteries;
 
@@ -1179,6 +1224,13 @@ static json build_total_battery(const vector<BatCalc> &cs) {
     json cyc = bat.cycle_count >= 0 ? json(bat.cycle_count) : json(nullptr);
     json soh = bat.soh >= 0 ? json(bat.soh) : json(nullptr);
     json ev = bat.prot_events >= 0 ? json(bat.prot_events) : json(nullptr);
+    auto str_or_null = [](const string &v) { return v.empty() ? json(nullptr) : json(v); };
+    json ident = {{"numero_serie", str_or_null(bat.info.serial)},
+                  {"firmware", str_or_null(bat.info.firmware)},
+                  {"firmware_principal", str_or_null(bat.info.firmware_main)},
+                  {"modelo", str_or_null(bat.info.model)},
+                  {"capacidad_nominal_ah",
+                   bat.info.nominal_ah > 0 ? json(bat.info.nominal_ah) : json(nullptr)}};
     if (!c.ok) {
       // Batería sin datos: se publica igualmente con su alarma de comunicación
       total_msg[key] = {{"no_battery", bat.id}, {"voltage", nullptr}, {"corriente", nullptr},
@@ -1195,6 +1247,7 @@ static json build_total_battery(const vector<BatCalc> &cs) {
                         {"alarma_comunicacion", alarm_text(comm)},
                         {"fallos_comunicacion", bat.comm_fails}, {"coulomb", nullptr},
                         {"cycle", cyc}, {"soh", soh}, {"eventos_proteccion", ev}};
+      total_msg[key].update(ident);
       continue;
     }
     total_msg[key] = {
@@ -1228,6 +1281,7 @@ static json build_total_battery(const vector<BatCalc> &cs) {
         {"cycle", cyc},
         {"soh", soh},
         {"eventos_proteccion", ev}};
+    total_msg[key].update(ident);
   }
   return total_msg;
 }
@@ -1395,6 +1449,13 @@ static const DiscField DISC_BAT_EXTRA[] = {
     {"celda_max", "Nº de la celda más alta", "", "", false},
     {"temp_mos", "Temperatura MOSFET", "°C", "temperature", true},
     {"temp_modulo", "Temperatura del BMS", "°C", "temperature", true}};
+// Identificación del módulo (de "info N"): van como datos de diagnóstico
+static const DiscField DISC_BAT_INFO[] = {
+    {"numero_serie", "Número de serie", "", "", false},
+    {"firmware", "Firmware", "", "", false},
+    {"firmware_principal", "Firmware principal", "", "", false},
+    {"modelo", "Modelo", "", "", false},
+    {"capacidad_nominal_ah", "Capacidad nominal", "Ah", "", false}};
 static const DiscField DISC_SYS_EXTRA[] = {
     {"desviacion_soc_max", "Desviación máxima de SOC", "%", "", true},
     {"baterias_activas", "Baterías con comunicación", "", "", true},
@@ -1485,6 +1546,15 @@ bool publish_discovery() {
           active ? sensor_cfg(string(NODE) + "_" + pre + f.key, f.name, tb,
                               "{{ " + base + f.key + " | default(none) }}", f, dev)
                  : json(nullptr));
+    for (const auto &f : DISC_BAT_INFO) {
+      json cfg = nullptr;
+      if (active) {
+        cfg = sensor_cfg(string(NODE) + "_" + pre + f.key, f.name, tb,
+                         "{{ " + base + f.key + " | default(none) }}", f, dev);
+        cfg["entity_category"] = "diagnostic";
+      }
+      ok &= discovery_put("sensor", pre + f.key, cfg);
+    }
     for (const auto &a : DISC_ALARMS) {
       json cfg = alarm_cfg(string(NODE) + "_" + pre + a.key, a.name, tb,
                            "{{ " + base + a.key + " | default(none) }}", dev);
@@ -1664,6 +1734,38 @@ static void publish_stats(int id, const StatData &d, long events) {
   mqtt_publish(topic_of("bat" + bat_id_str(id) + "/estadisticas"), payload.dump(), true, true);
 }
 
+// Lee "info N" (solo lectura) de las baterías indicadas; hasta 2 intentos.
+// Si falla se conserva el último dato bueno y se reintenta en el siguiente ciclo.
+static void info_phase(const vector<int> &ids) {
+  if (ids.empty()) return;
+  log_message("🏷️ Leyendo número de serie y firmware de " + to_string(ids.size()) +
+              " batería(s)...");
+  int ok_count = 0;
+  for (int id : ids) {
+    InfoData d;
+    for (int attempt = 0; attempt < 2 && !d.ok; ++attempt) {
+      d = parse_info_reply(console_command("info " + to_string(id), 5000), id);
+      this_thread::sleep_for(chrono::milliseconds(g_config.delay_between_batteries));
+    }
+    if (id - 1 >= (int)g_batteries.size()) continue;
+    if (!d.ok) {
+      log_message("⚠️ Batería " + to_string(id) + ": respuesta de info no válida");
+      continue;
+    }
+    InfoData &old = g_batteries[id - 1].info;
+    if (old.ok && (old.serial != d.serial || old.firmware != d.firmware))
+      log_message("🔄 Batería " + to_string(id) + ": cambia la identificación (S/N " +
+                  old.serial + " → " + d.serial + ", firmware " + old.firmware + " → " +
+                  d.firmware + ")");
+    else if (!old.ok)
+      log_message("   Batería " + to_string(id) + ": " + d.model + ", S/N " + d.serial +
+                  ", firmware " + d.firmware + " (" + d.firmware_main + ")");
+    old = d;
+    ok_count++;
+  }
+  log_message("✅ Identificación leída: " + to_string(ok_count) + "/" + to_string(ids.size()));
+}
+
 // Lee y verifica los ciclos (y SOH y contadores) de las baterías que lo
 // necesitan (sin valor o con el valor más viejo que el intervalo). A lo sumo 3
 // consultas por batería; la respuesta debe ser de esa batería ("Device address").
@@ -1679,6 +1781,14 @@ static void cycles_phase() {
       due.push_back(i + 1);
     }
   }
+  // Número de serie y firmware ("info N"): a la vez que los ciclos, y en cada
+  // ciclo para las que todavía no lo tienen
+  vector<int> info_due;
+  for (int i = 0; i < n && i < (int)g_batteries.size(); ++i)
+    if (!g_batteries[i].info.ok ||
+        std::find(due.begin(), due.end(), i + 1) != due.end())
+      info_due.push_back(i + 1);
+  info_phase(info_due);
   if (due.empty()) return;
 
   log_message("📊 Leyendo ciclos, SOH y contadores de " + to_string(due.size()) +

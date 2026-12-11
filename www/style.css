@@ -433,6 +433,27 @@ h3 {
     font-weight: 600;
 }
 
+.battery-title {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    flex-wrap: wrap;
+}
+
+.battery-ident {
+    display: inline-flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.battery-ident b {
+    color: var(--text-2);
+    font-weight: 600;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
 .battery-detail-table {
     font-size: 14px;
 }

@@ -334,7 +334,7 @@ function updateBatteriesDisplay() {
                     html += `
                         <section class="card flush battery-card">
                             <div class="card-head">
-                                <h3>Batería ${i}</h3>
+                                <div class="battery-title"><h3>Batería ${i}</h3>${identHtml(tot)}</div>
                                 <div class="battery-meta">${meta.join('')}</div>
                             </div>
                             ${cellAlarmsHtml(batId)}
@@ -361,7 +361,7 @@ function updateBatteriesDisplay() {
                     const sinCom = tot && tot.estado === 'Sin comunicación';
                     html += `
                         <section class="card battery-card placeholder${sinCom ? ' offline' : ''}">
-                            <h3>Batería ${i}</h3>
+                            <div class="battery-title"><h3>Batería ${i}</h3>${identHtml(tot || {})}</div>
                             <p>${sinCom ? 'Sin comunicación con esta batería' : 'Esperando datos...'}</p>
                         </section>`;
                 }
@@ -373,6 +373,17 @@ function updateBatteriesDisplay() {
             console.error('Error al cargar configuración:', error);
             container.innerHTML = '<p class="msg-error">Error al cargar la configuración</p>';
         });
+}
+
+// Número de serie y firmware de la batería (de "info N"), junto al título
+function identHtml(tot) {
+    if (!tot || (!tot.numero_serie && !tot.firmware)) return '';
+    const tip = [tot.modelo, tot.capacidad_nominal_ah ? tot.capacidad_nominal_ah + ' Ah' : '',
+                 tot.firmware_principal ? 'Firmware principal ' + tot.firmware_principal : '']
+                .filter(Boolean).join(' · ');
+    return `<span class="battery-ident" title="${esc(tip)}">` +
+           `<span>S/N: <b>${esc(tot.numero_serie || '-')}</b></span>` +
+           `<span>Firmware: <b>${esc(tot.firmware || '-')}</b></span></span>`;
 }
 
 function updateMqttStatus(status, message) {
