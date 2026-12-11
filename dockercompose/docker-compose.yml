@@ -1,6 +1,6 @@
 services:
   pylontech-monitor:
-    image: pajaropinto/pylontech_monitor_es:latest
+    image: pajaropinto/pylontech_monitoring_x64_arm:latest
     pull_policy: always
     container_name: pylontech-monitor
     restart: always

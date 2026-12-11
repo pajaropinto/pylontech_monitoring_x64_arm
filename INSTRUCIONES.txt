@@ -3,7 +3,7 @@
 // La imagen es de Alpine, autosuficiente (el código y las librerías están en el proyecto)
 // y multi-arquitectura (x86-64 y ARM64, p. ej. Raspberry Pi). Incluye sudo, nano, bash,
 // curl, jq, htop, ping, dig, nc, mosquitto_sub y el comando "apt" (traduce a apk).
-// Imagen en Docker Hub: pajaropinto/pylontech_monitor_es
+// Imagen en Docker Hub: pajaropinto/pylontech_monitoring_x64_arm
 // Etiquetas: la versión y latest. La versión se define SOLO en src/version.hpp
 // (APP_VERSION); se muestra en la web y en el log.
 
@@ -28,7 +28,7 @@ docker run -d \
   --name pylontech-monitor \
   -p 61616:61616 \
   -v $(pwd)/config:/app/config \
-  pajaropinto/pylontech_monitor_es:latest
+  pajaropinto/pylontech_monitoring_x64_arm:latest
 
 // Web: http://localhost:61616  (usuario y contraseña iniciales: admin / admin)
 // Ver el registro:  docker logs -f pylontech-monitor

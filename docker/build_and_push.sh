@@ -13,7 +13,7 @@
 # Hay que ejecutarlo desde una terminal donde tu usuario pueda usar docker.
 set -e
 
-IMAGE="pajaropinto/pylontech_monitor_es"
+IMAGE="pajaropinto/pylontech_monitoring_x64_arm"
 PLATFORMS="${PLATFORMS:-linux/amd64,linux/arm64}"
 BUILDER="pylontech-multiarch"
 cd "$(dirname "$0")/.."

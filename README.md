@@ -32,7 +32,7 @@ docker run -d \
   --restart unless-stopped \
   -p 61616:61616 \
   -v /ruta/config:/app/config \
-  pajaropinto/pylontech_monitor_es:latest
+  pajaropinto/pylontech_monitoring_x64_arm:latest
 ```
 
 O con Docker Compose, usando [dockercompose/docker-compose.yml](dockercompose/docker-compose.yml) (stack del servidor, red `homeassistant`, IP fija). Los comandos de compilación, publicación y actualización están en [INSTRUCIONES.txt](INSTRUCIONES.txt).

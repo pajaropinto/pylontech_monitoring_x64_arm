@@ -54,7 +54,7 @@ struct AppConfig {
   bool mqtt_discovery = true;
   string mqtt_discovery_prefix = "homeassistant";
   bool mqtt_discovery_celdas = false;
-  double soc_alarm_threshold = 5.0;   // puntos de SOC respecto a la media
+  double soc_alarm_threshold = 8.0;   // puntos de SOC respecto a la mediana de su modelo
   int cycles_interval_hours = 12;     // cada cuántas horas se leen los ciclos
   int comm_alarm_failures = 3;        // fallos seguidos para dar alarma de comunicación
   int cell_imbalance_mv = 50;         // alarma si celda más alta - más baja supera esto (mV)
@@ -120,7 +120,7 @@ void load_config(bool verbose = true) {
                           {"mqtt_discovery", true},
                           {"mqtt_discovery_prefix", "homeassistant"},
                           {"mqtt_discovery_celdas", false},
-                          {"soc_alarm_threshold", 5.0},
+                          {"soc_alarm_threshold", 8.0},
                           {"cycles_interval_hours", 12},
                           {"comm_alarm_failures", 3},
                           {"cell_imbalance_mv", 50},
@@ -159,7 +159,7 @@ void load_config(bool verbose = true) {
     }
     c.mqtt_discovery_celdas = j.value("mqtt_discovery_celdas", false);
     c.soc_alarm_threshold =
-        std::clamp(j.value("soc_alarm_threshold", 5.0), 0.0, 100.0);
+        std::clamp(j.value("soc_alarm_threshold", 8.0), 0.0, 100.0);
     c.cycles_interval_hours =
         std::clamp(j.value("cycles_interval_hours", 12), 1, 168);
     c.comm_alarm_failures =
@@ -501,7 +501,7 @@ static void fn(struct mg_connection *c, int ev, void *ev_data) {
                            {"mqtt_discovery", true},
                            {"mqtt_discovery_prefix", "homeassistant"},
                            {"mqtt_discovery_celdas", false},
-                           {"soc_alarm_threshold", 5.0},
+                           {"soc_alarm_threshold", 8.0},
                            {"cycles_interval_hours", 12},
                            {"comm_alarm_failures", 3},
                            {"cell_imbalance_mv", 50},
@@ -1336,6 +1336,7 @@ struct BatCalc {
   double v = 0, i = 0, t = 0, soc = 0, p = 0;
   double cap_ah = -1;            // capacidad restante real (Ah): media de las celdas
   double full_ah = -1;           // capacidad total estimada = restante / SOC
+  double nominal_ah = -1;        // capacidad nominal (de "info"), -1 = aún no leída
   double energy_kwh = -1;
   // "coulomb" (entidad "Capacidad total"): capacidad total del módulo en Ah.
   // Hasta la 4.2 era la suma de las 15 celdas (×15, sin sentido físico); desde
@@ -1405,6 +1406,7 @@ static BatCalc calc_battery(const BatteryData &b) {
     c.energy_kwh = c.v * c.cap_ah / 1000.0;
     if (c.soc >= 10) c.full_ah = c.cap_ah / (c.soc / 100.0);
   }
+  if (b.info.ok && b.info.nominal_ah > 0) c.nominal_ah = b.info.nominal_ah;
   if (b.info.ok && b.info.nominal_ah > 0) c.coulomb_legacy = b.info.nominal_ah;
   else if (c.full_ah > 0) c.coulomb_legacy = c.full_ah;
   return c;
@@ -1417,17 +1419,25 @@ static double median_of(vector<double> v) {
 }
 
 // Alarma de SOC: cada batería se compara con la MEDIANA de las de su mismo
-// tamaño (capacidad total estimada parecida, ±15 %), porque los módulos
-// pequeños suben y bajan de SOC más deprisa que los grandes.
+// tamaño, porque los módulos pequeños suben y bajan de SOC más deprisa que los
+// grandes. Desde la 5.0 el tamaño es la capacidad nominal que da "info"
+// (100 Ah US5000 / 74 Ah US3000C: grupos exactos); si una batería aún no la
+// tiene, se agrupa por la capacidad total estimada (restante / SOC, ±15 %).
 static void apply_soc_groups(vector<BatCalc> &cs) {
+  vector<vector<int>> groups;
+  std::map<double, vector<int>> by_model;
   vector<int> known;
-  for (int k = 0; k < (int)cs.size(); ++k)
-    if (cs[k].ok && cs[k].full_ah > 0) known.push_back(k);
+  for (int k = 0; k < (int)cs.size(); ++k) {
+    if (!cs[k].ok) continue;
+    if (cs[k].nominal_ah > 0) by_model[cs[k].nominal_ah].push_back(k);
+    else if (cs[k].full_ah > 0) known.push_back(k);
+  }
+  for (auto &kv : by_model) groups.push_back(kv.second);
+  size_t first_est = groups.size();
   std::sort(known.begin(), known.end(),
             [&](int a, int b) { return cs[a].full_ah < cs[b].full_ah; });
-  vector<vector<int>> groups;
   for (int k : known) {
-    if (groups.empty() || cs[k].full_ah > cs[groups.back()[0]].full_ah * 1.15)
+    if (groups.size() == first_est || cs[k].full_ah > cs[groups.back()[0]].full_ah * 1.15)
       groups.push_back({});
     groups.back().push_back(k);
   }
