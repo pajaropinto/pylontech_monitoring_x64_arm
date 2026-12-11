@@ -54,7 +54,7 @@ Cuando un dato técnico (límites, tensiones, comandos, compatibilidades, firmwa
 
 ## Versión
 
-- **Versión actual: 4.2** (arrancamos en 3.1 el 2026-12-04; la 4.0 la fijó Fernan). **Publicada en Docker Hub (4.2 y latest) y desplegada en server01 el 2026-12-04** (por SSH con `docker compose up -d --pull always`). Se define solo en `src/version.hpp` (`APP_VERSION`); se muestra en la web (junto al título), en el log de arranque y en las etiquetas de la imagen (`INSTRUCIONES.txt` la lee de ahí).
+- **Versión en desarrollo: 5.0** (fijada por Fernan el 2026-12-11; sin publicar). **Última publicada: 4.2** (arrancamos en 3.1 el 2026-12-04; la 4.0 la fijó Fernan). **Publicada en Docker Hub (4.2 y latest) y desplegada en server01 el 2026-12-04** (por SSH con `docker compose up -d --pull always`). Se define solo en `src/version.hpp` (`APP_VERSION`); se muestra en la web (junto al título), en el log de arranque y en las etiquetas de la imagen (`INSTRUCIONES.txt` la lee de ahí).
 - **Regla de trabajo**: al terminar cada conjunto de modificaciones, subir el número (3.1 → 3.2 …) en `src/version.hpp`, anotarlo en el registro de cambios de este fichero y en el título del README. Si el cambio es grande (nueva función importante) subir el primer número; preguntar a Fernan si hay duda.
 
 ## Imagen Docker
@@ -139,6 +139,8 @@ Para que el trabajo continúe entre sesiones:
 
 ## Trabajo en curso
 
+- (2026-12-11) **Versión 5.0** en la rama `claude/project-thread-yqujux` (copia previa `../pylontech_v2.2_es_backup_20261211_antes-5.0/`). Plan acordado con Fernan, una mejora cada vez: (4) S/N y firmware con `info N` — **hecha**; (1) pestaña Gráficas con histórico de 1 año en **VictoriaMetrics** dentro del mismo contenedor, datos en `/app/database` (volumen nuevo), botones 1d 1w 1m 3m 6m 1y; (6) capacidad real en vez de ×15; (5) alarma de SOC por modelo con la capacidad nominal de `info`; (7) HTTPS mediante el proxy de server01 (opción b). Descartadas: alarma de contadores de protección y tendencia de la celda 8 de la batería 14.
+
 - (2026-12-04) Creado este CLAUDE.md y la estructura de memoria.
 
 ## Pendientes
@@ -179,4 +181,5 @@ Para que el trabajo continúe entre sesiones:
 - 2026-12-04: 4.1 subida (digest `sha256:1b7989b9…`) y desplegada; en real v4.1, healthy, ciclos 15/15, MQTT sin errores, 0 avisos.
 - 2026-12-04: **versión 4.2** (solo en el código): rediseño de la web (petición de Fernan: imagen técnica actual, sin florituras). Variables CSS con paleta gris pizarra y acento verde azulado, **modo oscuro automático** (`prefers-color-scheme`), cabecera con icono SVG y versión, pestañas tipo segmento, tarjetas, OK/ALARMA como etiquetas, estado coloreado (Carga verde, Descarga azul), números tabulares, sin emojis. Pestaña Baterías en rejilla de tarjetas con resumen (V, A, SOC, Δ, estado) y celda más baja/alta resaltadas; Configuración agrupada (Baterías y consola / Alarmas / MQTT y HA); Usuarios en dos columnas; acceso nuevo. Mismos IDs: no cambia la API. Probada en local (claro, oscuro, 1520 px y móvil). Copia previa: `../pylontech_v2.2_es_backup_20261204_antes-4.2/`.
 - 2026-12-04: 4.2 subida (digest `sha256:9d1a0078…`) y desplegada; en real v4.2, healthy, ciclos 15/15, MQTT sin errores, 0 avisos.
+- 2026-12-11: **versión 5.0** (en curso, solo en el código): lectura de `info N` junto con los ciclos (cada 12 h y hasta tenerla): número de serie, firmware (`Soft version`), firmware principal, modelo y capacidad nominal; en `total_battery` (`numero_serie`, `firmware`, `firmware_principal`, `modelo`, `capacidad_nominal_ah`), 5 entidades de diagnóstico por batería en HA y en la cabecera de cada tarjeta de la web.
 - 2026-12-04: enlace "Pylontech Monitor" (`http://10.0.0.250:61616/`) en Herramientas del panel Homelab (Dashma); anotado en el changelog de server01_admin.
