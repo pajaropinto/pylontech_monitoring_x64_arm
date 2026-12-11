@@ -28,7 +28,7 @@ Cuando un dato técnico (límites, tensiones, comandos, compatibilidades, firmwa
 
 ## Dónde está cada cosa
 
-- Proyecto: `/mnt/internal/proyectos/aplicaciones_propias/desarrollo/pylontech_v2.2_es`.
+- Proyecto: `/mnt/internal/proyectos/aplicaciones_propias/desarrollo/pylontech_v2.2_es`. **Por defecto se trabaja siempre aquí, en esta carpeta local** (decisión de Fernan, 2026-12-11): no hay que preguntar qué carpeta usar.
 - Proyecto hermano (inversores): `/mnt/internal/proyectos/aplicaciones_propias/desarrollo/solar_axpert_multi_inverter_monitor_es` (Rust, v2.2.0). (tiene su propio CLAUDE.md).
 - Home Assistant: `/mnt/internal/proyectos/la_malla_108/informatica/homeassistant_admin` (tiene su propio CLAUDE.md).
 - **Código**: `src/main.cpp` (C++17, \~740 líneas, compilado estático en Alpine), `src/json.hpp` (nlohmann/json). `mongoose.c/.h` se descargan al construir la imagen (ver `Dockerfile`), al Alpine debera de tener instalado sudo y nano.
