@@ -64,6 +64,9 @@ docker exec "$NAME" sh -c '
     test -f /app/config/app_config.json && test -f /app/config/users.json
     curl -sf http://127.0.0.1:61616/api/health >/dev/null || { echo "/api/health no responde OK"; exit 1; }
     echo "    /api/health responde OK"
+    i=0; until curl -sf http://127.0.0.1:8428/health >/dev/null; do
+        i=$((i + 1)); [ "$i" -gt 15 ] && { echo "VictoriaMetrics no responde"; exit 1; }; sleep 1; done
+    echo "    base de datos del histórico (VictoriaMetrics) en marcha"
     echo "    configuración y usuarios creados en el volumen"
     code=$(curl -s -o /dev/null -w "%{http_code}" -X POST -H "Content-Type: application/json" \
         -d "{\"username\":\"admin\",\"password\":\"admin\"}" http://127.0.0.1:61616/api/login)
