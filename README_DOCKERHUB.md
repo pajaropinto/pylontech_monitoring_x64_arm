@@ -1,6 +1,6 @@
 # Monitor Pylontech — versión 5.3
 
-**Español** · [English](#pylontech-monitor--version-53)
+**Español** · English version below / versión en inglés más abajo
 
 Monitorización de **baterías de litio Pylontech de baja tensión** (US2000C, US3000C, US5000 y similares) por su **puerto de consola**, con web propia, histórico de un año, **MQTT** y **autodescubrimiento en Home Assistant**. Un único contenedor para **x86-64 y ARM64** (Raspberry Pi).
 
@@ -173,7 +173,7 @@ Licencia MIT.
 
 # Pylontech Monitor — version 5.3
 
-[Español](#monitor-pylontech--versión-53) · **English**
+**English** · Spanish version above / versión en español más arriba
 
 Monitoring of **Pylontech low-voltage lithium batteries** (US2000C, US3000C, US5000 and similar) through their **console port**, with its own web interface, one year of history, **MQTT** and **Home Assistant auto-discovery**. A single container for **x86-64 and ARM64** (Raspberry Pi).
 
