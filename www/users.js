@@ -97,7 +97,7 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('user_password').value = '';
             document.getElementById('user_password').placeholder = '(vacío = no cambiarla)';
         } else if (btn.dataset.act === 'del') {
-            if (!confirm(`¿Eliminar el usuario "${name}"?`)) return;
+            if (!confirm(L(`¿Eliminar el usuario "${name}"?`, `Delete the user "${name}"?`))) return;
             try {
                 await postJson('/api/users/delete', { username: name });
                 showMsg('usersStatus', 'Usuario eliminado', false);

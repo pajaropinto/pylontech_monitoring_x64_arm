@@ -62,6 +62,7 @@ struct AppConfig {
   int mqtt_publish_interval_s = 30;   // cada cuánto se publican los totales en MQTT
   bool mqtt_enabled = true;           // false = no se publica nada en MQTT
   double dod_percent = 95.0;          // profundidad de descarga útil (fabricante: 95 %)
+  string language = "es";             // idioma de la web: "es" o "en" (MQTT/HA no cambian)
   string mqtt_user = "";
   string mqtt_password = "";
 };
@@ -130,6 +131,7 @@ void load_config(bool verbose = true) {
                           {"mqtt_publish_interval_s", 30},
                           {"mqtt_enabled", true},
                           {"dod_percent", 95.0},
+                          {"language", "es"},
                           {"mqtt_user", ""},
                           {"mqtt_password", ""}};
       fs::create_directories("config");
@@ -173,6 +175,7 @@ void load_config(bool verbose = true) {
     c.mqtt_publish_interval_s = std::clamp(j.value("mqtt_publish_interval_s", 30), 5, 600);
     c.mqtt_enabled = j.value("mqtt_enabled", true);
     c.dod_percent = std::clamp(j.value("dod_percent", 95.0), 50.0, 100.0);
+    c.language = j.value("language", "es") == "en" ? "en" : "es";
     c.mqtt_user = j.value("mqtt_user", "");
     c.mqtt_password = j.value("mqtt_password", "");
 
@@ -312,6 +315,9 @@ static string validate_config(const json &j) {
     string e = num_in(o.k, o.lo, o.hi);
     if (!e.empty()) return e;
   }
+  if (j.contains("language") &&
+      (!j["language"].is_string() || (j["language"] != "es" && j["language"] != "en")))
+    return "language debe ser es o en";
   if (j.contains("dod_percent")) {
     if (!j["dod_percent"].is_number()) return "dod_percent debe ser un número";
     double v = j["dod_percent"].get<double>();
@@ -424,8 +430,13 @@ static void fn(struct mg_connection *c, int ev, void *ev_data) {
   }
 
   // --- Ficheros de la pantalla de acceso (públicos) ---
-  bool is_public_file =
-      (uri == "/login.html" || uri == "/login.js" || uri == "/style.css");
+  // Idioma de la web (público: lo necesita también la pantalla de acceso)
+  if (uri == "/api/lang") {
+    reply_json(c, 200, {{"lang", cfg_snapshot().language}});
+    return;
+  }
+  bool is_public_file = (uri == "/login.html" || uri == "/login.js" ||
+                         uri == "/style.css" || uri == "/prefs.js");
 
   string token = get_cookie(hm, "session");
   string who = auth::session_user(token);
@@ -552,7 +563,10 @@ static void fn(struct mg_connection *c, int ev, void *ev_data) {
                            {"comm_alarm_failures", 3},
                            {"cell_imbalance_mv", 50},
                            {"cells_per_cycle", 2},
-                           {"mqtt_publish_interval_s", 30}};
+                           {"mqtt_publish_interval_s", 30},
+                           {"mqtt_enabled", true},
+                           {"dod_percent", 95.0},
+                           {"language", "es"}};
           for (auto it = defaults.begin(); it != defaults.end(); ++it)
             if (!j.contains(it.key())) j[it.key()] = it.value();
           reply_json(c, 200, j);
@@ -1682,7 +1696,7 @@ static json build_total_battery(const vector<BatCalc> &cs) {
 //  real       = suma de nominal × profundidad de descarga útil (dod_percent, 95 %
 //               según Pylontech) × SOH de cada batería (desgaste; 100 % si no lo da)
 //  restante   = real × SOC del sistema;  consumida = real − restante
-//  % real     = real / ideal;  % consumida = consumida / real
+//  % restante = restante / real;  % consumida = consumida / real (suman 100)
 // Cuentan todas las baterías con "info" leído (comuniquen o no ahora mismo).
 static json capacity_json(double soc_sys, bool soc_known) {
   double ideal = 0, real = 0;
@@ -1700,11 +1714,11 @@ static json capacity_json(double soc_sys, bool soc_known) {
   if (n == 0)
     return {{"capacidad_ideal_kwh", nullptr}, {"capacidad_real_kwh", nullptr},
             {"capacidad_restante_kwh", nullptr}, {"capacidad_consumida_kwh", nullptr},
-            {"capacidad_real_pct", nullptr}, {"capacidad_consumida_pct", nullptr}};
+            {"capacidad_restante_pct", nullptr}, {"capacidad_consumida_pct", nullptr}};
   json j = {{"capacidad_ideal_kwh", r3(ideal)},
             {"capacidad_real_kwh", r3(real)},
-            {"capacidad_real_pct", r1(real / ideal * 100.0)},
             {"capacidad_restante_kwh", nullptr},
+            {"capacidad_restante_pct", nullptr},
             {"capacidad_consumida_kwh", nullptr},
             {"capacidad_consumida_pct", nullptr}};
   if (soc_known) {
@@ -1712,7 +1726,10 @@ static json capacity_json(double soc_sys, bool soc_known) {
     double rest = real * soc / 100.0;
     j["capacidad_restante_kwh"] = r3(rest);
     j["capacidad_consumida_kwh"] = r3(real - rest);
-    j["capacidad_consumida_pct"] = r1(real > 0 ? (real - rest) / real * 100.0 : 0);
+    // % restante + % consumida = 100 (ambos sobre la capacidad real)
+    double pct_rest = r1(real > 0 ? rest / real * 100.0 : 0);
+    j["capacidad_restante_pct"] = pct_rest;
+    j["capacidad_consumida_pct"] = r1(100.0 - pct_rest);
   }
   return j;
 }
@@ -1935,7 +1952,7 @@ static const DiscField DISC_SYS_EXTRA[] = {
     {"capacidad_real_kwh", "Capacidad real kWh", "kWh", "energy_storage", true},
     {"capacidad_restante_kwh", "Capacidad restante kWh", "kWh", "energy_storage", true},
     {"capacidad_consumida_kwh", "Capacidad consumida kWh", "kWh", "energy_storage", true},
-    {"capacidad_real_pct", "Porcentaje de capacidad real", "%", "", true},
+    {"capacidad_restante_pct", "Porcentaje de capacidad restante", "%", "", true},
     {"capacidad_consumida_pct", "Porcentaje de capacidad consumida", "%", "", true},
     {"desviacion_soc_max", "Desviación máxima de SOC", "%", "", true},
     {"baterias_activas", "Baterías con comunicación", "", "", true},
@@ -1984,6 +2001,9 @@ bool publish_discovery() {
                         sensor_cfg(string(NODE) + "_sistema_" + f.key, f.name,
                                    sys_topic, string("{{ value_json.") + f.key + " | default(none) }}",
                                    f, sys_dev));
+  // Entidades retiradas: config vacía para que HA las borre (5.3: % real -> % restante)
+  for (const char *old_key : {"capacidad_real_pct"})
+    ok &= discovery_put("sensor", string("sistema_") + old_key, json(nullptr));
   // Última lectura verificada de los ciclos (topic BASE/ciclos)
   ok &= discovery_put(
       "sensor", "sistema_ciclos_verificado",

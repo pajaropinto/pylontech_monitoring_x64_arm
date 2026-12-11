@@ -64,7 +64,7 @@ async function chartsLoad(quiet) {
         grid.dataset.key = chartsScope + '|' + chartsRange;
         grid.innerHTML = list.map(c => `
             <section class="card chart-card${c.wide ? ' wide' : ''}" id="chart_${c.id}">
-                <div class="chart-head"><h3>${esc(c.title)}</h3><span class="chart-last"></span></div>
+                <div class="chart-head"><h3>${esc(window.t(c.title))}</h3><span class="chart-last"></span></div>
                 <div class="chart-body"><p class="chart-msg">Cargando...</p></div>
             </section>`).join('');
     }
@@ -115,15 +115,17 @@ function niceTicks(min, max, count) {
 const UNIT_DEC = { '%': 1, 'W': 0, 'V': 2, 'A': 1, 'kWh': 2, '°C': 1, 'mV': 0 };
 function fmtVal(v, unit) {
     const dec = UNIT_DEC[unit] !== undefined ? UNIT_DEC[unit] : 2;
-    return v.toLocaleString('es-ES', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    return v.toLocaleString(window.LOCALE || 'es-ES', { minimumFractionDigits: dec, maximumFractionDigits: dec });
 }
 
 function fmtNum(v, step) {
     const dec = step >= 1 ? 0 : Math.min(3, Math.ceil(-Math.log10(step)));
-    return v.toLocaleString('es-ES', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    return v.toLocaleString(window.LOCALE || 'es-ES', { minimumFractionDigits: dec, maximumFractionDigits: dec });
 }
 
-const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const MESES = window.LANG === 'en'
+    ? ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+    : ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 function fmtTime(t, range, full) {
     const d = new Date(t * 1000);
     const p2 = n => String(n).padStart(2, '0');
@@ -220,7 +222,7 @@ function drawChart(card, d, def) {
     let legend = '';
     if (series.length > 1) {
         legend = '<div class="chart-legend">' + series.map((s, i) =>
-            `<span><i style="background:${seriesColor(i, series.length)}"></i>${esc(s.name)}</span>`).join('') + '</div>';
+            `<span><i style="background:${seriesColor(i, series.length)}"></i>${esc(window.t(s.name))}</span>`).join('') + '</div>';
     }
     body.innerHTML = svg + legend + '<div class="chart-tip" style="display:none"></div>';
 
@@ -254,8 +256,8 @@ function drawChart(card, d, def) {
         cursor.setAttribute('x1', X(tShown)); cursor.setAttribute('x2', X(tShown));
         cursor.style.display = '';
         tip.innerHTML = `<b>${fmtTime(tShown, chartsRange, true)}</b>` + rows.map(r =>
-            `<div><i style="background:${r.c}"></i>${esc(r.name)}${r.b ? ' (media)' : ''}: <b>${fmtVal(r.v, d.unit)}</b> ${esc(d.unit)}</div>` +
-            (r.b ? `<div class="tip-sub">mín. ${fmtVal(r.b[1], d.unit)} · máx. ${fmtVal(r.b[2], d.unit)} ${esc(d.unit)}</div>` : '')).join('');
+            `<div><i style="background:${r.c}"></i>${esc(window.t(r.name))}${r.b ? window.L(' (media)', ' (average)') : ''}: <b>${fmtVal(r.v, d.unit)}</b> ${esc(d.unit)}</div>` +
+            (r.b ? `<div class="tip-sub">${window.L('mín.', 'min.')} ${fmtVal(r.b[1], d.unit)} · ${window.L('máx.', 'max.')} ${fmtVal(r.b[2], d.unit)} ${esc(d.unit)}</div>` : '')).join('');
         tip.style.display = 'block';
         const left = Math.min(Math.max(cx + 12, 0), rect.width - tip.offsetWidth - 4);
         tip.style.left = (cx + 12 + tip.offsetWidth > rect.width ? cx - tip.offsetWidth - 12 : left) + 'px';

@@ -7,6 +7,7 @@
     <meta name="color-scheme" content="light dark">
     <title>Monitor Pylontech</title>
     <link rel="stylesheet" href="style.css">
+    <script src="prefs.js"></script>
     <script src="auth.js"></script>
 </head>
 
@@ -23,6 +24,7 @@
             <div class="header-right">
                 <div class="user-box">
                     <span id="currentUserName"></span>
+                    <button class="small theme-btn" onclick="cycleTheme()"></button>
                     <button class="small" onclick="logout()">Salir</button>
                 </div>
                 <!-- Estado de la conexión con el broker MQTT -->
@@ -119,7 +121,7 @@
                                 <th title="Ideal × profundidad de descarga útil × SOH de cada batería">Capacidad real (kWh)</th>
                                 <th title="Capacidad real × SOC del sistema">Capacidad restante (kWh)</th>
                                 <th title="Capacidad real − capacidad restante">Capacidad consumida (kWh)</th>
-                                <th title="Capacidad real ÷ capacidad ideal">% Capacidad real</th>
+                                <th title="Capacidad restante ÷ capacidad real">% Capacidad restante</th>
                                 <th title="Capacidad consumida ÷ capacidad real">% Capacidad consumida</th>
                             </tr>
                         </thead>
@@ -129,7 +131,7 @@
                                 <td id="cap_real">-</td>
                                 <td id="cap_rest">-</td>
                                 <td id="cap_cons">-</td>
-                                <td id="cap_real_pct">-</td>
+                                <td id="cap_rest_pct">-</td>
                                 <td id="cap_cons_pct">-</td>
                             </tr>
                         </tbody>
@@ -271,6 +273,15 @@
                     <div class="config-group">
                         <label for="mqtt_discovery_celdas">Autodescubrir también las celdas:</label>
                         <input type="checkbox" id="mqtt_discovery_celdas">
+                    </div>
+
+                    <div class="form-title">Presentación</div>
+                    <div class="config-group">
+                        <label for="language">Idioma de la aplicación:</label>
+                        <select id="language">
+                            <option value="es">Español</option>
+                            <option value="en">Inglés</option>
+                        </select>
                     </div>
 
                     <div class="button-group">

@@ -43,6 +43,7 @@ document.addEventListener('DOMContentLoaded', () => {
             'mqtt_discovery_celdas',
             'mqtt_enabled',
             'dod_percent',
+            'language',
             'mqtt_user',
             'mqtt_password'
         ];
@@ -128,6 +129,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     throw new Error(err.error || `HTTP error! status: ${response.status}`);
                 }
                 showConfigStatus('Configuración guardada correctamente.');
+                if (config.language) localStorage.setItem('pylon_lang', config.language);
                 setTimeout(() => window.location.reload(), 1200);
             } catch (error) {
                 console.error('Error al guardar la configuración:', error);
@@ -165,7 +167,7 @@ function alarmSocHtml(bat) {
 function formatDuration(seconds) {
     const m = Math.max(0, Math.round(seconds / 60));
     const h = Math.floor(m / 60);
-    return h > 0 ? `${h} h ${m % 60} min` : `${m} min`;
+    return h > 0 ? `${h} h ${m % 60} min` : `${m} min`; // igual en inglés
 }
 
 function updateCiclosStatus(c, now) {
@@ -173,14 +175,17 @@ function updateCiclosStatus(c, now) {
     if (!el || !c) return;
     const pend = (c.pendientes && c.pendientes.length) ? c.pendientes : [];
     if (!c.verificadas) {
-        el.innerHTML = `Leyendo y verificando los ciclos de las baterías${pend.length ? ' · pendientes: ' + pend.join(', ') : ''}...`;
+        el.innerHTML = L(`Leyendo y verificando los ciclos de las baterías${pend.length ? ' · pendientes: ' + pend.join(', ') : ''}...`,
+                         `Reading and verifying the battery cycles${pend.length ? ' · pending: ' + pend.join(', ') : ''}...`);
         return;
     }
     const ago = now - c.ultima_lectura;
     const next = c.proxima_lectura - now;
-    let txt = `Ciclos verificados hace ${formatDuration(ago)} (máximo: <b>${c.maximo}</b>) · próxima lectura en ${formatDuration(next)}`;
+    let txt = L(`Ciclos verificados hace ${formatDuration(ago)} (máximo: <b>${c.maximo}</b>) · próxima lectura en ${formatDuration(next)}`,
+                `Cycles verified ${formatDuration(ago)} ago (maximum: <b>${c.maximo}</b>) · next reading in ${formatDuration(next)}`);
     if (pend.length) {
-        txt += ` · <span class="warn-text">Ciclos sin verificar en las baterías ${pend.join(', ')} (se reintenta en cada ciclo); el máximo es de ${c.verificadas}/${c.total}</span>`;
+        txt += L(` · <span class="warn-text">Ciclos sin verificar en las baterías ${pend.join(', ')} (se reintenta en cada ciclo); el máximo es de ${c.verificadas}/${c.total}</span>`,
+                 ` · <span class="warn-text">Cycles not verified on batteries ${pend.join(', ')} (retried every cycle); the maximum covers ${c.verificadas}/${c.total}</span>`);
     }
     el.innerHTML = txt;
 }
@@ -234,12 +239,12 @@ function updateSystemTable(data) {
 // Tabla "Capacidad de las baterías" (kWh y %)
 function updateCapacityTable(d) {
     const f = (v, dec) => (v === undefined || v === null) ? '-' :
-        Number(v).toLocaleString('es-ES', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+        Number(v).toLocaleString(window.LOCALE || 'es-ES', { minimumFractionDigits: dec, maximumFractionDigits: dec });
     document.getElementById('cap_ideal').textContent = f(d.capacidad_ideal_kwh, 2);
     document.getElementById('cap_real').textContent = f(d.capacidad_real_kwh, 2);
     document.getElementById('cap_rest').textContent = f(d.capacidad_restante_kwh, 2);
     document.getElementById('cap_cons').textContent = f(d.capacidad_consumida_kwh, 2);
-    document.getElementById('cap_real_pct').textContent = f(d.capacidad_real_pct, 1);
+    document.getElementById('cap_rest_pct').textContent = f(d.capacidad_restante_pct, 1);
     document.getElementById('cap_cons_pct').textContent = f(d.capacidad_consumida_pct, 1);
 }
 
@@ -251,8 +256,9 @@ function updateMqttIndicator(m) {
     if (!m) { el.className = 'mqtt-ind st-error'; el.querySelector('.txt').textContent = 'Sin conexión con la app'; el.title = ''; return; }
     el.className = 'mqtt-ind st-' + m.estado;
     el.querySelector('.txt').textContent = MQTT_TXT[m.estado] || m.estado;
-    const fmt = t => t ? new Date(t * 1000).toLocaleString('es-ES') : '-';
-    el.title = (m.detalle || '') + '\nDesde: ' + fmt(m.desde) + (m.ultimo_ok ? '\nÚltima operación correcta: ' + fmt(m.ultimo_ok) : '');
+    const fmt = x => x ? new Date(x * 1000).toLocaleString(window.LOCALE || 'es-ES') : '-';
+    el.title = t(m.detalle || '') + '\n' + L('Desde: ', 'Since: ') + fmt(m.desde) +
+        (m.ultimo_ok ? '\n' + L('Última operación correcta: ', 'Last successful operation: ') + fmt(m.ultimo_ok) : '');
 }
 async function pollMqttStatus() {
     if (document.hidden) return;
@@ -420,7 +426,7 @@ function updateBatteriesDisplay() {
 function identHtml(tot) {
     if (!tot || (!tot.numero_serie && !tot.firmware)) return '';
     const tip = [tot.modelo, tot.capacidad_nominal_ah ? tot.capacidad_nominal_ah + ' Ah' : '',
-                 tot.firmware_principal ? 'Firmware principal ' + tot.firmware_principal : '']
+                 tot.firmware_principal ? L('Firmware principal ', 'Main firmware ') + tot.firmware_principal : '']
                 .filter(Boolean).join(' · ');
     return `<span class="battery-ident" title="${esc(tip)}">` +
            `<span>S/N: <b>${esc(tot.numero_serie || '-')}</b></span>` +
