@@ -333,6 +333,12 @@ static bool ends_with(const string &s, const string &suf) {
 
 json history_query(const string &chart, int bat, const string &range, int &code);
 
+// ¿La petición llegó por HTTPS a través del proxy inverso (Caddy)?
+static bool via_https(struct mg_http_message *hm) {
+  struct mg_str *h = mg_http_get_header(hm, "X-Forwarded-Proto");
+  return h && h->len == 5 && strncasecmp(h->buf, "https", 5) == 0;
+}
+
 // === MANEJADOR DE EVENTOS HTTP ===
 static void fn(struct mg_connection *c, int ev, void *ev_data) {
   if (ev != MG_EV_HTTP_MSG)
@@ -362,7 +368,9 @@ static void fn(struct mg_connection *c, int ev, void *ev_data) {
       reply_json(c, 200, {{"status", "OK"}, {"username", u.name}, {"role", u.role}},
                  "Set-Cookie: session=" + token +
                      "; Path=/; HttpOnly; SameSite=Strict; Max-Age=" +
-                     to_string(auth::SESSION_SECONDS) + "\r\n");
+                     to_string(auth::SESSION_SECONDS) +
+                     // Detrás del proxy HTTPS (Caddy) la cookie solo viaja cifrada
+                     (via_https(hm) ? "; Secure" : "") + "\r\n");
     } catch (...) {
       reply_err(c, 400, "Petición no válida");
     }
