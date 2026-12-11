@@ -1337,7 +1337,11 @@ struct BatCalc {
   double cap_ah = -1;            // capacidad restante real (Ah): media de las celdas
   double full_ah = -1;           // capacidad total estimada = restante / SOC
   double energy_kwh = -1;
-  double coulomb_legacy = -1;    // suma de las 15 celdas (compatibilidad con HA)
+  // "coulomb" (entidad "Capacidad total"): capacidad total del módulo en Ah.
+  // Hasta la 4.2 era la suma de las 15 celdas (×15, sin sentido físico); desde
+  // la 5.0 es la nominal que da "info" (100 / 74 Ah) o, si aún no se conoce, la
+  // estimada (restante / SOC).
+  double coulomb_legacy = -1;
   string estado;
   bool al_v = false, al_i = false, al_t = false, al_bms = false, al_deseq = false, al_soc = false;
   string bms_detalle;
@@ -1398,10 +1402,11 @@ static BatCalc calc_battery(const BatteryData &b) {
     int n = b.cells.size();
     c.t = t_sum / n;
     c.cap_ah = ah_sum / n;
-    c.coulomb_legacy = ah_sum;
     c.energy_kwh = c.v * c.cap_ah / 1000.0;
     if (c.soc >= 10) c.full_ah = c.cap_ah / (c.soc / 100.0);
   }
+  if (b.info.ok && b.info.nominal_ah > 0) c.coulomb_legacy = b.info.nominal_ah;
+  else if (c.full_ah > 0) c.coulomb_legacy = c.full_ah;
   return c;
 }
 
@@ -1771,7 +1776,7 @@ static const DiscField DISC_FIELDS[] = {
     {"potencia", "Potencia", "W", "power", true},
     {"energia", "Energía almacenada", "kWh", "energy_storage", true},
     {"capacidad_ah", "Capacidad restante", "Ah", "", true},
-    {"coulomb", "Capacidad", "Ah", "", true},
+    {"coulomb", "Capacidad total", "Ah", "", true},
     {"cycle", "Ciclos", "", "", true},
     {"estado", "Estado", "", "", false}};
 struct DiscAlarm { const char *key, *name; };
