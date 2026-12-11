@@ -13,6 +13,7 @@ function openTab(evt, tabName) {
     document.getElementById(tabName).style.display = "block";
     evt.currentTarget.className += " active";
     if (typeof pollData === 'function' && (tabName === 'tab1' || tabName === 'tab2')) pollData();
+    if (tabName === 'tab6' && typeof chartsShown === 'function') chartsShown();
 }
 
 // === CONFIGURACIÓN DEL SISTEMA ===

@@ -807,3 +807,205 @@ button.danger:hover {
 #tab3 .card {
     max-width: 820px;
 }
+
+/* ---------- Gráficas ---------- */
+.charts-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+}
+
+.charts-toolbar select {
+    width: auto;
+    min-width: 170px;
+    padding: 7px 10px;
+    font-size: 15px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--text);
+}
+
+.segmented {
+    display: inline-flex;
+    gap: 2px;
+    padding: 3px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+}
+
+.segmented button {
+    padding: 6px 14px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-2);
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+    box-shadow: none;
+}
+
+.segmented button:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.segmented button.active {
+    background: var(--accent);
+    color: var(--on-accent);
+}
+
+.charts-msg {
+    color: var(--warn);
+    font-size: 14px;
+}
+
+.charts-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(520px, 1fr));
+    gap: 16px;
+}
+
+.chart-card {
+    margin-bottom: 0;
+    padding: 12px 14px 10px;
+    position: relative;
+}
+
+.chart-card.wide {
+    grid-column: 1 / -1;
+}
+
+.chart-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 4px;
+}
+
+.chart-head h3 {
+    margin: 0;
+    font-size: 15px;
+}
+
+.chart-last {
+    color: var(--muted);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+}
+
+.chart-body {
+    position: relative;
+}
+
+.chart-msg {
+    color: var(--muted);
+    font-size: 14px;
+    padding: 40px 0;
+    text-align: center;
+    margin: 0;
+}
+
+.chart-svg {
+    display: block;
+    max-width: 100%;
+}
+
+.chart-svg .grid {
+    stroke: var(--border);
+    stroke-width: 1;
+}
+
+.chart-svg .grid.v {
+    stroke-dasharray: 2 4;
+}
+
+.chart-svg .grid.zero {
+    stroke: var(--border-strong);
+    stroke-width: 1.5;
+}
+
+.chart-svg .ylab,
+.chart-svg .xlab {
+    fill: var(--muted);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+}
+
+.chart-svg .ylab {
+    text-anchor: end;
+}
+
+.chart-svg .line {
+    fill: none;
+    stroke-width: 1.6;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+
+.chart-svg .band {
+    opacity: 0.16;
+    stroke: none;
+}
+
+.chart-tip .tip-sub {
+    color: var(--muted);
+    padding-left: 15px;
+}
+
+.chart-svg .cursor {
+    stroke: var(--text-2);
+    stroke-width: 1;
+    stroke-dasharray: 3 3;
+}
+
+.chart-svg .hover {
+    fill: transparent;
+    cursor: crosshair;
+}
+
+.chart-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    font-size: 12px;
+    color: var(--text-2);
+    margin-top: 6px;
+}
+
+.chart-legend i,
+.chart-tip i {
+    display: inline-block;
+    width: 10px;
+    height: 3px;
+    border-radius: 2px;
+    margin-right: 5px;
+    vertical-align: middle;
+}
+
+.chart-tip {
+    position: absolute;
+    top: 8px;
+    z-index: 5;
+    pointer-events: none;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow);
+    padding: 6px 9px;
+    font-size: 12px;
+    line-height: 1.5;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+    .charts-grid {
+        grid-template-columns: 1fr;
+    }
+}

@@ -22,6 +22,8 @@
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <sys/time.h>
+#include <sys/prctl.h>
+#include <sys/wait.h>
 #include <thread>
 #include <unistd.h>
 #include <vector>
@@ -329,6 +331,8 @@ static bool ends_with(const string &s, const string &suf) {
          s.compare(s.size() - suf.size(), suf.size(), suf) == 0;
 }
 
+json history_query(const string &chart, int bat, const string &range, int &code);
+
 // === MANEJADOR DE EVENTOS HTTP ===
 static void fn(struct mg_connection *c, int ev, void *ev_data) {
   if (ev != MG_EV_HTTP_MSG)
@@ -414,6 +418,16 @@ static void fn(struct mg_connection *c, int ev, void *ev_data) {
       return;
     }
     // Datos en vivo para la web (cualquier usuario con sesión)
+    if (uri == "/api/history" && method == "GET") {
+      char chart[32] = "", bat[8] = "0", range[8] = "1d";
+      mg_http_get_var(&hm->query, "chart", chart, sizeof(chart));
+      mg_http_get_var(&hm->query, "bat", bat, sizeof(bat));
+      mg_http_get_var(&hm->query, "range", range, sizeof(range));
+      int code = 500;
+      json r = history_query(chart, atoi(bat), range, code);
+      reply_json(c, code, r);
+      return;
+    }
     if (uri == "/api/data" && method == "GET") {
       reply_json(c, 200, live_get(read_config_file().value("num_batteries", 15)));
       return;
@@ -589,6 +603,298 @@ static int tcp_connect(const string &ip, int port, int timeout_s) {
   setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &io_to, sizeof(io_to));
   setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &io_to, sizeof(io_to));
   return fd;
+}
+
+// === HISTÓRICO (VictoriaMetrics, dentro del mismo contenedor) ===
+// La app arranca VictoriaMetrics como proceso hijo (solo escucha en
+// 127.0.0.1:8428; datos en database/ = /app/database, 400 días) y lo vuelve a
+// arrancar si se cae. Cada minuto guarda los valores del sistema y de cada
+// batería; la web pide las gráficas a /api/history (con sesión) y la app
+// traduce la petición a una consulta fija (la web no puede mandar consultas
+// libres). Si VictoriaMetrics no está (pruebas sin Docker), todo lo demás
+// funciona igual y la pestaña Gráficas avisa de que no hay histórico.
+static const char *VM_BIN = "/usr/bin/victoria-metrics";
+static const char *VM_HOST = "127.0.0.1";
+static const int VM_PORT = 8428;
+static const int HISTORY_STEP_S = 60;         // un punto por minuto
+static const size_t HISTORY_BUFFER_MAX = 4 * 1024 * 1024; // si la BD no responde
+static std::atomic<pid_t> g_vm_pid{0};
+static std::atomic<bool> g_stopping{false};
+static std::mutex g_hist_mx;
+static string g_hist_buffer;                  // líneas pendientes de enviar
+
+// Petición HTTP/1.0 sencilla a VictoriaMetrics. Devuelve el código (o -1).
+static int vm_http(const string &method, const string &path, const string &body,
+                   string &resp_body, int timeout_s) {
+  int fd = tcp_connect(VM_HOST, VM_PORT, timeout_s);
+  if (fd < 0) return -1;
+  string req = method + " " + path + " HTTP/1.0\r\nHost: 127.0.0.1\r\n";
+  if (!body.empty() || method == "POST")
+    req += "Content-Type: text/plain\r\nContent-Length: " + to_string(body.size()) + "\r\n";
+  req += "Connection: close\r\n\r\n" + body;
+  size_t sent = 0;
+  while (sent < req.size()) {
+    ssize_t n = send(fd, req.data() + sent, req.size() - sent, MSG_NOSIGNAL);
+    if (n <= 0) { close(fd); return -1; }
+    sent += n;
+  }
+  string all;
+  char tmp[8192];
+  while (true) {
+    ssize_t n = recv(fd, tmp, sizeof(tmp), 0);
+    if (n <= 0) break;
+    all.append(tmp, n);
+    if (all.size() > 64 * 1024 * 1024) break;
+  }
+  close(fd);
+  size_t sp = all.find(' ');
+  size_t hdr_end = all.find("\r\n\r\n");
+  if (sp == string::npos || hdr_end == string::npos) return -1;
+  int code = atoi(all.c_str() + sp + 1);
+  resp_body = all.substr(hdr_end + 4);
+  return code;
+}
+
+static string url_encode(const string &s) {
+  static const char *hex = "0123456789ABCDEF";
+  string o;
+  for (unsigned char ch : s) {
+    if (isalnum(ch) || ch == '-' || ch == '_' || ch == '.' || ch == '~') o += (char)ch;
+    else { o += '%'; o += hex[ch >> 4]; o += hex[ch & 15]; }
+  }
+  return o;
+}
+
+// Supervisa VictoriaMetrics: lo arranca y, si termina, lo vuelve a arrancar.
+static void vm_supervisor_thread() {
+  if (access(VM_BIN, X_OK) != 0) {
+    log_message("ℹ️ VictoriaMetrics no está instalado: sin histórico para las gráficas");
+    return;
+  }
+  std::error_code ec;
+  fs::create_directories("database", ec);
+  int fails = 0;
+  while (!g_stopping) {
+    pid_t pid = fork();
+    if (pid == 0) {
+      prctl(PR_SET_PDEATHSIG, SIGTERM); // si la app muere, la BD se cierra
+      execl(VM_BIN, VM_BIN, "-storageDataPath=database", "-retentionPeriod=400d",
+            "-httpListenAddr=127.0.0.1:8428", "-loggerLevel=ERROR",
+            "-memory.allowedBytes=128MB", "-search.maxPointsPerTimeseries=100000",
+            (char *)nullptr);
+      _exit(127);
+    }
+    if (pid < 0) {
+      log_message("❌ No se pudo arrancar VictoriaMetrics");
+      this_thread::sleep_for(chrono::seconds(30));
+      continue;
+    }
+    g_vm_pid = pid;
+    log_message("🗄️ Base de datos del histórico (VictoriaMetrics) en marcha (pid " +
+                to_string(pid) + ")");
+    time_t started = time(nullptr);
+    int status = 0;
+    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+    g_vm_pid = 0;
+    if (g_stopping) _exit(0); // parada ordenada: la BD ya ha guardado sus datos
+    fails = time(nullptr) - started > 300 ? 1 : fails + 1;
+    int wait_s = std::min(300, 5 * fails);
+    log_message("❌ VictoriaMetrics se ha parado (estado " + to_string(status) +
+                "); se reinicia en " + to_string(wait_s) + " s");
+    this_thread::sleep_for(chrono::seconds(wait_s));
+  }
+}
+
+// Parada del contenedor (docker stop): se cierra primero la base de datos para
+// que guarde lo pendiente; el hilo supervisor termina la app al acabar.
+static void on_terminate(int) {
+  g_stopping = true;
+  pid_t p = g_vm_pid.load();
+  if (p > 0) kill(p, SIGTERM);
+  else _exit(0);
+}
+
+// Hilo que envía al histórico lo acumulado (cada 10 s). Si la base de datos no
+// responde, se guarda hasta HISTORY_BUFFER_MAX y se envía cuando vuelva.
+static void history_writer_thread() {
+  if (access(VM_BIN, X_OK) != 0) return;
+  bool was_ok = true;
+  while (true) {
+    this_thread::sleep_for(chrono::seconds(10));
+    string batch;
+    {
+      std::lock_guard<std::mutex> lk(g_hist_mx);
+      batch.swap(g_hist_buffer);
+    }
+    if (batch.empty()) continue;
+    string resp;
+    int code = vm_http("POST", "/api/v1/import/prometheus", batch, resp, 5);
+    bool ok = code >= 200 && code < 300;
+    if (!ok) {
+      std::lock_guard<std::mutex> lk(g_hist_mx);
+      if (batch.size() + g_hist_buffer.size() < HISTORY_BUFFER_MAX)
+        g_hist_buffer = batch + g_hist_buffer;
+      if (was_ok) log_message("⚠️ Histórico: la base de datos no responde (se reintenta)");
+    } else if (!was_ok) {
+      log_message("✅ Histórico: base de datos disponible de nuevo");
+    }
+    was_ok = ok;
+  }
+}
+
+// Añade una muestra (formato Prometheus con marca de tiempo en ms)
+static void hist_add(string &out, const string &metric, const string &labels, double v,
+                     long long ts_ms) {
+  if (std::isnan(v) || std::isinf(v)) return;
+  char num[64];
+  snprintf(num, sizeof(num), "%.4f", v);
+  out += metric + (labels.empty() ? "" : "{" + labels + "}") + " " + num + " " +
+         to_string(ts_ms) + "\n";
+}
+
+// === GRÁFICAS: consultas fijas por nombre ===
+struct ChartSeries { string name, expr; };   // expr con %S% = ventana de la media
+struct ChartDef { string unit; vector<ChartSeries> series; bool per_battery_lines = false; };
+
+static bool chart_def(const string &chart, int bat, ChartDef &d) {
+  // %F% = función (media; mínimo/máximo para la banda), %S% = ventana
+  auto avg = [](const string &m) { return "%F%(" + m + "[%S%])"; };
+  if (bat <= 0) {
+    if (chart == "soc") d = {"%", {{"SOC", avg("pylon_sys_soc")}}};
+    else if (chart == "potencia") d = {"W", {{"Potencia", avg("pylon_sys_power")}}};
+    else if (chart == "tension") d = {"V", {{"Tensión", avg("pylon_sys_voltage")}}};
+    else if (chart == "corriente") d = {"A", {{"Corriente", avg("pylon_sys_current")}}};
+    else if (chart == "energia") d = {"kWh", {{"Energía almacenada", avg("pylon_sys_energy")}}};
+    else if (chart == "temperatura")
+      d = {"°C", {{"Media", avg("pylon_sys_temperature")},
+                  {"Máxima", "max(max_over_time(pylon_bat_temperature[%S%]))"}}};
+    else if (chart == "desequilibrio")
+      d = {"mV", {{"Máximo", "max(max_over_time(pylon_bat_imbalance_mv[%S%]))"}}};
+    else if (chart == "soc_baterias") d = {"%", {{"", avg("pylon_bat_soc")}}, true};
+    else if (chart == "desequilibrio_baterias")
+      d = {"mV", {{"", "max_over_time(pylon_bat_imbalance_mv[%S%])"}}, true};
+    else return false;
+    return true;
+  }
+  string l = "{bat=\"" + to_string(bat) + "\"}";
+  if (chart == "soc") d = {"%", {{"SOC", avg("pylon_bat_soc" + l)}}};
+  else if (chart == "potencia") d = {"W", {{"Potencia", avg("pylon_bat_power" + l)}}};
+  else if (chart == "tension") d = {"V", {{"Tensión", avg("pylon_bat_voltage" + l)}}};
+  else if (chart == "corriente") d = {"A", {{"Corriente", avg("pylon_bat_current" + l)}}};
+  else if (chart == "energia") d = {"kWh", {{"Energía almacenada", avg("pylon_bat_energy" + l)}}};
+  else if (chart == "temperatura")
+    d = {"°C", {{"Celdas", avg("pylon_bat_temperature" + l)},
+                {"MOSFET", avg("pylon_bat_temp_mos" + l)}}};
+  else if (chart == "celdas")
+    d = {"V", {{"Celda más baja", "min_over_time(pylon_bat_cell_vmin" + l + "[%S%])"},
+               {"Celda más alta", "max_over_time(pylon_bat_cell_vmax" + l + "[%S%])"}}};
+  else if (chart == "desequilibrio")
+    d = {"mV", {{"Desequilibrio", "max_over_time(pylon_bat_imbalance_mv" + l + "[%S%])"}}};
+  else return false;
+  return true;
+}
+
+// Periodo → (segundos, paso). Entre 370 y 1.440 puntos por línea; desde 1w
+// cada punto es la media del paso y la banda sombreada su mínimo y máximo.
+static bool range_of(const string &r, long &secs, long &step) {
+  static const std::map<string, std::pair<long, long>> R = {
+      {"1d", {86400L, 60L}},             {"1w", {7 * 86400L, 600L}},
+      {"1m", {31 * 86400L, 2 * 3600L}},  {"3m", {92 * 86400L, 6 * 3600L}},
+      {"6m", {183 * 86400L, 12 * 3600L}}, {"1y", {366 * 86400L, 86400L}}};
+  auto it = R.find(r);
+  if (it == R.end()) return false;
+  secs = it->second.first;
+  step = it->second.second;
+  return true;
+}
+
+// Devuelve {"unit", "step", "series":[{"name","points":[[t,v],...]}]} o error
+json history_query(const string &chart, int bat, const string &range, int &code) {
+  ChartDef d;
+  long secs, step;
+  if (bat < 0 || bat > 16 || !chart_def(chart, bat, d) || !range_of(range, secs, step)) {
+    code = 400;
+    return {{"error", "Gráfica o periodo no válido"}};
+  }
+  if (access(VM_BIN, X_OK) != 0) {
+    code = 503;
+    return {{"error", "No hay base de datos del histórico (VictoriaMetrics no está instalado)"}};
+  }
+  long long end = time(nullptr);
+  long long start = end - secs;
+  json out = {{"unit", d.unit}, {"step", step}, {"start", start}, {"end", end},
+              {"series", json::array()}};
+  // ventana de la media: el paso, y al menos 2 min para no dejar huecos con 1 punto/min
+  string window = to_string(std::max(step, 120L)) + "s";
+  // Ejecuta una consulta; devuelve false si la base de datos no responde
+  auto run = [&](string expr, const string &fn, json &result) {
+    size_t p;
+    while ((p = expr.find("%S%")) != string::npos) expr.replace(p, 3, window);
+    while ((p = expr.find("%F%")) != string::npos) expr.replace(p, 3, fn);
+    string path = "/api/v1/query_range?query=" + url_encode(expr) +
+                  "&start=" + to_string(start) + "&end=" + to_string(end) +
+                  "&step=" + to_string(step) + "s";
+    string resp;
+    if (vm_http("GET", path, "", resp, 15) != 200) return false;
+    try {
+      result = json::parse(resp)["data"]["result"];
+    } catch (...) {
+      result = json::array();
+    }
+    return true;
+  };
+  auto points_of = [](const json &r) {
+    json pts = json::array();
+    for (const auto &v : r["values"]) {
+      double val = std::stod(v[1].get<string>());
+      if (std::isnan(val)) continue;
+      pts.push_back({v[0].get<double>(), round(val * 1000) / 1000});
+    }
+    return pts;
+  };
+  bool band = step >= 600 && d.series.size() == 1 && !d.per_battery_lines &&
+              d.series[0].expr.find("%F%") != string::npos;
+  try {
+    for (const auto &s : d.series) {
+      json res;
+      if (!run(s.expr, "avg_over_time", res)) {
+        code = 503;
+        return {{"error", "La base de datos del histórico no responde"}};
+      }
+      for (const auto &r : res) {
+        string name = s.name;
+        if (d.per_battery_lines) name = "Batería " + r["metric"].value("bat", string("?"));
+        json item = {{"name", name}, {"points", points_of(r)}};
+        if (band) {
+          json rmin, rmax;
+          if (run(s.expr, "min_over_time", rmin) && run(s.expr, "max_over_time", rmax) &&
+              !rmin.empty() && !rmax.empty()) {
+            std::map<double, double> mn;
+            for (const auto &p : points_of(rmin[0])) mn[p[0].get<double>()] = p[1].get<double>();
+            json b = json::array();
+            for (const auto &p : points_of(rmax[0])) {
+              auto it = mn.find(p[0].get<double>());
+              if (it != mn.end()) b.push_back({p[0], it->second, p[1]});
+            }
+            item["band"] = b;
+          }
+        }
+        out["series"].push_back(item);
+      }
+    }
+  } catch (...) {
+    code = 502;
+    return {{"error", "Respuesta del histórico no válida"}};
+  }
+  if (d.per_battery_lines) {
+    // ordenar Batería 1, 2, ... 15
+    auto &arr = out["series"];
+    std::sort(arr.begin(), arr.end(), [](const json &a, const json &b) {
+      return atoi(a["name"].get<string>().c_str() + 8) < atoi(b["name"].get<string>().c_str() + 8);
+    });
+  }
+  code = 200;
+  return out;
 }
 
 // === CONSOLA DE LAS BATERÍAS ===
@@ -1361,6 +1667,43 @@ static json build_total_system(const vector<BatCalc> &cs) {
           {"soh_min", soh}};
 }
 
+// Guarda en el histórico un punto por minuto (sistema y cada batería con datos)
+static void record_history(const vector<BatCalc> &cs, const json &ts) {
+  static time_t last = 0;
+  time_t now = time(nullptr);
+  if (now - last < HISTORY_STEP_S || access(VM_BIN, X_OK) != 0) return;
+  last = now;
+  long long ms = (long long)now * 1000;
+  string out;
+  auto num = [&](const char *k) {
+    return ts.contains(k) && ts[k].is_number() ? ts[k].get<double>() : NAN;
+  };
+  hist_add(out, "pylon_sys_voltage", "", num("voltage"), ms);
+  hist_add(out, "pylon_sys_current", "", num("corriente"), ms);
+  hist_add(out, "pylon_sys_power", "", num("potencia"), ms);
+  hist_add(out, "pylon_sys_soc", "", num("soc"), ms);
+  hist_add(out, "pylon_sys_energy", "", num("energia"), ms);
+  hist_add(out, "pylon_sys_temperature", "", num("temperatura"), ms);
+  hist_add(out, "pylon_sys_active", "", num("baterias_activas"), ms);
+  for (int k = 0; k < (int)cs.size() && k < (int)g_batteries.size(); ++k) {
+    const BatCalc &c = cs[k];
+    if (!c.ok) continue;
+    string l = "bat=\"" + to_string(g_batteries[k].id) + "\"";
+    hist_add(out, "pylon_bat_voltage", l, c.v, ms);
+    hist_add(out, "pylon_bat_current", l, c.i, ms);
+    hist_add(out, "pylon_bat_power", l, c.p, ms);
+    hist_add(out, "pylon_bat_soc", l, c.soc, ms);
+    hist_add(out, "pylon_bat_temperature", l, c.t, ms);
+    hist_add(out, "pylon_bat_temp_mos", l, c.t_mos, ms);
+    if (c.energy_kwh >= 0) hist_add(out, "pylon_bat_energy", l, c.energy_kwh, ms);
+    if (c.vmin > 0) hist_add(out, "pylon_bat_cell_vmin", l, c.vmin, ms);
+    if (c.vmax > 0) hist_add(out, "pylon_bat_cell_vmax", l, c.vmax, ms);
+    if (c.deseq_mv >= 0) hist_add(out, "pylon_bat_imbalance_mv", l, c.deseq_mv, ms);
+  }
+  std::lock_guard<std::mutex> lk(g_hist_mx);
+  if (g_hist_buffer.size() + out.size() < HISTORY_BUFFER_MAX) g_hist_buffer += out;
+}
+
 // Recalcula todo, actualiza la web y (si to_mqtt) publica los totales
 static void update_totals(bool to_mqtt) {
   vector<BatCalc> cs = calc_all();
@@ -1368,6 +1711,7 @@ static void update_totals(bool to_mqtt) {
   json ts = build_total_system(cs);
   live_set("batteries", tb);
   live_set("system", ts);
+  record_history(cs, ts);
   if (!to_mqtt) return;
   bool ok1 = mqtt_publish(topic_of("total_battery"), tb.dump());
   bool ok2 = mqtt_publish(topic_of("total_system"), ts.dump());
@@ -1924,6 +2268,10 @@ int main() {
   });
   web_thread.detach();
   thread(availability_thread).detach();
+  signal(SIGTERM, on_terminate);
+  signal(SIGINT, on_terminate);
+  thread(vm_supervisor_thread).detach();
+  thread(history_writer_thread).detach();
 
   resize_batteries(g_config.num_batteries);
   size_t rr = 0; // turno rotatorio para el detalle de celdas

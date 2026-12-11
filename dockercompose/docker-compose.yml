@@ -4,6 +4,8 @@ services:
     pull_policy: always
     container_name: pylontech-monitor
     restart: always
+    # Tiempo para que la base de datos del histórico se cierre bien al parar
+    stop_grace_period: 30s
 
     ports:
       - "61616:61616"
@@ -11,6 +13,8 @@ services:
     volumes:
       # Configuración (app_config.json) y usuarios (users.json)
       - /main/storage/docker/pylontech_monitor/config:/app/config
+      # Histórico de las gráficas (VictoriaMetrics, 1 año)
+      - /main/storage/docker/pylontech_monitor/database:/app/database
       - /etc/localtime:/etc/localtime:ro
 
     environment:

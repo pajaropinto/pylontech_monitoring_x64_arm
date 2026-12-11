@@ -10,7 +10,8 @@
 # Alpine, y la imagen resultante no depende de nada externo salvo el broker MQTT
 # y el conversor TCP/serie de las baterías.
 #
-# Volumen:  /app/config  ← configuración (app_config.json) y usuarios (users.json)
+# Volúmenes: /app/config   ← configuración (app_config.json) y usuarios (users.json)
+#            /app/database ← histórico de las gráficas (VictoriaMetrics, 400 días)
 # =============================================================================
 
 # ── Etapa 1: compilar ────────────────────────────────────────────────────────
@@ -32,7 +33,8 @@ LABEL org.opencontainers.image.title="Monitor Pylontech" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.licenses="MIT"
 
-# Imprescindibles:  tini (señales y procesos zombi), tzdata (zonas horarias)
+# Imprescindibles:  tini (señales y procesos zombi), tzdata (zonas horarias),
+#                   victoria-metrics (base de datos del histórico; la arranca la app)
 # Administración:   sudo nano bash less curl jq htop procps
 #                   iproute2 iputils bind-tools (ip, ping, dig)
 #                   netcat-openbsd      → nc -vz IP PUERTO (probar el conversor TCP/serie)
@@ -40,7 +42,8 @@ LABEL org.opencontainers.image.title="Monitor Pylontech" \
 RUN apk add --no-cache \
         tini tzdata ca-certificates \
         sudo nano bash less curl jq htop procps \
-        iproute2 iputils bind-tools netcat-openbsd mosquitto-clients
+        iproute2 iputils bind-tools netcat-openbsd mosquitto-clients \
+        victoria-metrics
 
 # "apt" para quien lo escriba por costumbre (Alpine usa apk)
 COPY docker/apt /usr/local/bin/apt
@@ -50,12 +53,12 @@ WORKDIR /app
 COPY --from=builder /build/pylontech_monitor ./pylontech_monitor
 COPY www/ ./www/
 # La configuración y los usuarios se crean solos en el primer arranque
-RUN mkdir -p config
+RUN mkdir -p config database
 
 ENV TZ=Europe/Madrid
 
 EXPOSE 61616
-VOLUME ["/app/config"]
+VOLUME ["/app/config", "/app/database"]
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD wget -q -O /dev/null http://127.0.0.1:61616/api/health || exit 1

@@ -34,6 +34,7 @@
         <nav class="tabs">
             <button class="tab-button active" onclick="openTab(event, 'tab1')">Totales</button>
             <button class="tab-button" onclick="openTab(event, 'tab2')">Baterías</button>
+            <button class="tab-button" onclick="openTab(event, 'tab6')">Gráficas</button>
             <button class="tab-button admin-only" style="display: none;" onclick="openTab(event, 'tab3')">Configuración</button>
             <button class="tab-button" onclick="openTab(event, 'tab5')">Usuarios</button>
         </nav>
@@ -237,6 +238,23 @@
         </div>
 
         <!-- Pestaña 5: Usuarios -->
+        <!-- Pestaña Gráficas: histórico (VictoriaMetrics dentro del contenedor) -->
+        <div id="tab6" class="tab-content" style="display: none;">
+            <div class="charts-toolbar">
+                <select id="chartsScope" aria-label="Qué mostrar"></select>
+                <div id="chartsRange" class="segmented" role="group" aria-label="Periodo">
+                    <button class="active" data-range="1d">1d</button>
+                    <button data-range="1w">1w</button>
+                    <button data-range="1m">1m</button>
+                    <button data-range="3m">3m</button>
+                    <button data-range="6m">6m</button>
+                    <button data-range="1y">1y</button>
+                </div>
+                <span id="chartsMsg" class="charts-msg"></span>
+            </div>
+            <div id="chartsGrid" class="charts-grid"></div>
+        </div>
+
         <div id="tab5" class="tab-content" style="display: none;">
             <div class="two-col">
                 <section class="card">
@@ -295,6 +313,7 @@
     </div>
 
     <script src="script.js"></script>
+    <script src="charts.js"></script>
     <script src="users.js"></script>
 </body>
 
