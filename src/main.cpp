@@ -60,6 +60,8 @@ struct AppConfig {
   int cell_imbalance_mv = 50;         // alarma si celda más alta - más baja supera esto (mV)
   int cells_per_cycle = 2;            // lecturas "bat N" (detalle de celdas) por ciclo rápido
   int mqtt_publish_interval_s = 30;   // cada cuánto se publican los totales en MQTT
+  bool mqtt_enabled = true;           // false = no se publica nada en MQTT
+  double dod_percent = 95.0;          // profundidad de descarga útil (fabricante: 95 %)
   string mqtt_user = "";
   string mqtt_password = "";
 };
@@ -126,6 +128,8 @@ void load_config(bool verbose = true) {
                           {"cell_imbalance_mv", 50},
                           {"cells_per_cycle", 2},
                           {"mqtt_publish_interval_s", 30},
+                          {"mqtt_enabled", true},
+                          {"dod_percent", 95.0},
                           {"mqtt_user", ""},
                           {"mqtt_password", ""}};
       fs::create_directories("config");
@@ -167,6 +171,8 @@ void load_config(bool verbose = true) {
     c.cell_imbalance_mv = std::clamp(j.value("cell_imbalance_mv", 50), 10, 1000);
     c.cells_per_cycle = std::clamp(j.value("cells_per_cycle", 2), 1, 16);
     c.mqtt_publish_interval_s = std::clamp(j.value("mqtt_publish_interval_s", 30), 5, 600);
+    c.mqtt_enabled = j.value("mqtt_enabled", true);
+    c.dod_percent = std::clamp(j.value("dod_percent", 95.0), 50.0, 100.0);
     c.mqtt_user = j.value("mqtt_user", "");
     c.mqtt_password = j.value("mqtt_password", "");
 
@@ -186,6 +192,28 @@ void load_config(bool verbose = true) {
   } catch (const exception &e) {
     log_message("❌ Error al cargar config: " + string(e.what()));
   }
+}
+
+// === ESTADO DE LA CONEXIÓN MQTT (indicador de la web) ===
+// "conectando" al arrancar, "activo" si la última operación con el broker fue
+// bien, "error" si falló (con el motivo) y "desactivado" si mqtt_enabled = false.
+static std::mutex g_mqtt_st_mx;
+static string g_mqtt_state = "conectando", g_mqtt_detail = "Conectando con el broker...";
+static time_t g_mqtt_since = time(nullptr), g_mqtt_last_ok = 0;
+static void mqtt_status(const string &state, const string &detail) {
+  std::lock_guard<std::mutex> lk(g_mqtt_st_mx);
+  if (state == "activo") g_mqtt_last_ok = time(nullptr);
+  if (state != g_mqtt_state) g_mqtt_since = time(nullptr);
+  if (state != g_mqtt_state && (state == "error" || g_mqtt_state == "error"))
+    log_message(state == "error" ? "❌ MQTT: " + detail
+                                 : string("✅ MQTT: conexión con el broker restablecida"));
+  g_mqtt_state = state;
+  g_mqtt_detail = detail;
+}
+static json mqtt_status_json() {
+  std::lock_guard<std::mutex> lk(g_mqtt_st_mx);
+  return {{"estado", g_mqtt_state}, {"detalle", g_mqtt_detail},
+          {"desde", (long long)g_mqtt_since}, {"ultimo_ok", (long long)g_mqtt_last_ok}};
 }
 
 // === DATOS EN VIVO PARA LA WEB ===
@@ -216,6 +244,7 @@ static json live_get(int num_batteries) {
   json j = g_live;
   j["num_batteries"] = num_batteries;
   j["now"] = (long long)time(nullptr);
+  j["mqtt"] = mqtt_status_json();
   return j;
 }
 
@@ -283,7 +312,12 @@ static string validate_config(const json &j) {
     string e = num_in(o.k, o.lo, o.hi);
     if (!e.empty()) return e;
   }
-  for (const char *k : {"mqtt_discovery", "mqtt_discovery_celdas"}) {
+  if (j.contains("dod_percent")) {
+    if (!j["dod_percent"].is_number()) return "dod_percent debe ser un número";
+    double v = j["dod_percent"].get<double>();
+    if (v < 50 || v > 100) return "La profundidad de descarga útil debe estar entre 50 y 100 %";
+  }
+  for (const char *k : {"mqtt_discovery", "mqtt_discovery_celdas", "mqtt_enabled"}) {
     if (j.contains(k) && !j[k].is_boolean()) return string(k) + " debe ser verdadero/falso";
   }
   if (j.contains("mqtt_user") && !j["mqtt_user"].is_string())
@@ -434,6 +468,10 @@ static void fn(struct mg_connection *c, int ev, void *ev_data) {
       int code = 500;
       json r = history_query(chart, atoi(bat), range, code);
       reply_json(c, code, r);
+      return;
+    }
+    if (uri == "/api/status" && method == "GET") {
+      reply_json(c, 200, {{"mqtt", mqtt_status_json()}});
       return;
     }
     if (uri == "/api/data" && method == "GET") {
@@ -1030,6 +1068,7 @@ struct InfoData {
   string firmware_main; // "Main Soft version" (p. ej. B69.25.0.0)
   string model;       // "Device name" (US5000, US3000C...)
   double nominal_ah = -1; // de "Specification" (48V/100AH -> 100)
+  double nominal_v = -1;  // de "Specification" (48V/100AH -> 48)
 };
 InfoData parse_info_reply(const string &reply, int expected_addr) {
   InfoData d;
@@ -1063,6 +1102,7 @@ InfoData parse_info_reply(const string &reply, int expected_addr) {
       size_t sl = val.find('/');
       if (ah != string::npos && sl != string::npos && sl < ah) {
         try { d.nominal_ah = stod(val.substr(sl + 1, ah - sl - 1)); } catch (...) {}
+        try { d.nominal_v = stod(val.substr(0, sl)); } catch (...) {}
       }
     }
   }
@@ -1248,7 +1288,11 @@ static int mqtt_open(const AppConfig &cfg, const string &client_id,
                      const string &will_topic = "", const string &will_msg = "",
                      int keepalive_s = 60) {
   int fd = tcp_connect(cfg.mqtt_broker_ip, cfg.mqtt_broker_port, 5);
-  if (fd < 0) return -1;
+  if (fd < 0) {
+    mqtt_status("error", "No se puede conectar con el broker " + cfg.mqtt_broker_ip + ":" +
+                             to_string(cfg.mqtt_broker_port));
+    return -1;
+  }
   bool use_auth = !cfg.mqtt_user.empty();
   string vh;
   mqtt_put_str(vh, "MQTT");
@@ -1279,7 +1323,15 @@ static int mqtt_open(const AppConfig &cfg, const string &client_id,
   pkt += pl;
   unsigned char ack[4];
   if (send(fd, pkt.data(), pkt.size(), MSG_NOSIGNAL) != (ssize_t)pkt.size() ||
-      !mqtt_recv_exact(fd, ack, 4) || ack[0] != 0x20 || ack[3] != 0x00) {
+      !mqtt_recv_exact(fd, ack, 4) || ack[0] != 0x20) {
+    mqtt_status("error", "El broker no responde a la conexión MQTT");
+    close(fd);
+    return -1;
+  }
+  if (ack[3] != 0x00) {
+    mqtt_status("error", ack[3] == 4 || ack[3] == 5
+                             ? "El broker rechaza el usuario o la contraseña"
+                             : "El broker rechaza la conexión (código " + to_string(ack[3]) + ")");
     close(fd);
     return -1;
   }
@@ -1318,10 +1370,14 @@ static void mqtt_close(int fd) {
 // descubrimiento de Home Assistant, donde no se puede perder ningún mensaje.
 bool mqtt_publish(const string &topic, const string &payload,
                   bool retain = false, bool qos1 = false) {
+  if (!g_config.mqtt_enabled) return true; // MQTT desactivado: no se publica nada
   int fd = mqtt_open(g_config, "pylontech_monitor");
   if (fd < 0) return false;
   bool ok = mqtt_send_publish(fd, topic, payload, retain, qos1);
   mqtt_close(fd);
+  if (ok) mqtt_status("activo", "Conectado a " + g_config.mqtt_broker_ip + ":" +
+                                    to_string(g_config.mqtt_broker_port));
+  else mqtt_status("error", "Falló la publicación en " + topic);
   return ok;
 }
 
@@ -1620,6 +1676,47 @@ static json build_total_battery(const vector<BatCalc> &cs) {
   return total_msg;
 }
 
+// Capacidad de las baterías en kWh (tabla de Totales y MQTT):
+//  ideal      = suma de las capacidades nominales del fabricante (V × Ah de "info":
+//               US5000 48 V × 100 Ah = 4,8 kWh; US3000C 48 V × 74 Ah = 3,552 kWh)
+//  real       = suma de nominal × profundidad de descarga útil (dod_percent, 95 %
+//               según Pylontech) × SOH de cada batería (desgaste; 100 % si no lo da)
+//  restante   = real × SOC del sistema;  consumida = real − restante
+//  % real     = real / ideal;  % consumida = consumida / real
+// Cuentan todas las baterías con "info" leído (comuniquen o no ahora mismo).
+static json capacity_json(double soc_sys, bool soc_known) {
+  double ideal = 0, real = 0;
+  int n = 0;
+  for (const auto &b : g_batteries) {
+    if (!b.info.ok || b.info.nominal_ah <= 0) continue;
+    double v = b.info.nominal_v > 0 ? b.info.nominal_v : 48.0;
+    double kwh = v * b.info.nominal_ah / 1000.0;
+    double soh = b.soh > 0 ? b.soh : 100.0;
+    ideal += kwh;
+    real += kwh * g_config.dod_percent / 100.0 * soh / 100.0;
+    n++;
+  }
+  auto r3 = [](double x) { return round(x * 1000) / 1000; };
+  if (n == 0)
+    return {{"capacidad_ideal_kwh", nullptr}, {"capacidad_real_kwh", nullptr},
+            {"capacidad_restante_kwh", nullptr}, {"capacidad_consumida_kwh", nullptr},
+            {"capacidad_real_pct", nullptr}, {"capacidad_consumida_pct", nullptr}};
+  json j = {{"capacidad_ideal_kwh", r3(ideal)},
+            {"capacidad_real_kwh", r3(real)},
+            {"capacidad_real_pct", r1(real / ideal * 100.0)},
+            {"capacidad_restante_kwh", nullptr},
+            {"capacidad_consumida_kwh", nullptr},
+            {"capacidad_consumida_pct", nullptr}};
+  if (soc_known) {
+    double soc = std::clamp(soc_sys, 0.0, 100.0);
+    double rest = real * soc / 100.0;
+    j["capacidad_restante_kwh"] = r3(rest);
+    j["capacidad_consumida_kwh"] = r3(real - rest);
+    j["capacidad_consumida_pct"] = r1(real > 0 ? (real - rest) / real * 100.0 : 0);
+  }
+  return j;
+}
+
 // Totales del sistema. Voltaje y temperatura: media de las baterías que
 // comunican; corriente, energía y capacidad: suma. SOC: ponderado por la
 // capacidad total de cada batería (Ah restantes / Ah totales). Alarmas: saltan
@@ -1654,7 +1751,7 @@ static json build_total_system(const vector<BatCalc> &cs) {
   json cyc = cyc_max >= 0 ? json(cyc_max) : json(nullptr);
   json soh = soh_min >= 0 ? json(soh_min) : json(nullptr);
   if (valid == 0) {
-    return {{"voltage", nullptr}, {"corriente", nullptr}, {"temperatura", nullptr},
+    json r = {{"voltage", nullptr}, {"corriente", nullptr}, {"temperatura", nullptr},
             {"soc", nullptr}, {"potencia", nullptr}, {"energia", nullptr},
             {"capacidad_ah", nullptr}, {"estado", "Sin comunicación"},
             {"alarma_voltage", nullptr}, {"alarma_corriente", nullptr},
@@ -1665,12 +1762,14 @@ static json build_total_system(const vector<BatCalc> &cs) {
             {"desequilibrio_max_mv", nullptr}, {"baterias_activas", 0},
             {"baterias_sin_comunicacion", comm_n}, {"coulomb", nullptr}, {"cycle", cyc},
             {"soh_min", soh}};
+    r.update(capacity_json(0, false));
+    return r;
   }
   double v_avg = vsum / valid;
   double soc = (all_full && w_full > 0) ? w_soc / w_full : soc_sum / valid;
   string estado = isum > 0.5 ? "Cargando" : (isum < -0.5 ? "Descargando" : "Inactiva");
   bool general = av || ai || at || as || ad || ab || comm_any;
-  return {{"voltage", r2(v_avg)},
+  json r = {{"voltage", r2(v_avg)},
           {"corriente", r2(isum)},
           {"temperatura", r2(tsum / valid)},
           {"soc", r2(soc)},
@@ -1693,6 +1792,8 @@ static json build_total_system(const vector<BatCalc> &cs) {
           {"coulomb", r2(leg_sum)},
           {"cycle", cyc},
           {"soh_min", soh}};
+  r.update(capacity_json(soc, true));
+  return r;
 }
 
 // Guarda en el histórico un punto por minuto (sistema y cada batería con datos)
@@ -1740,7 +1841,7 @@ static void update_totals(bool to_mqtt) {
   live_set("batteries", tb);
   live_set("system", ts);
   record_history(cs, ts);
-  if (!to_mqtt) return;
+  if (!to_mqtt || !g_config.mqtt_enabled) return;
   bool ok1 = mqtt_publish(topic_of("total_battery"), tb.dump());
   bool ok2 = mqtt_publish(topic_of("total_system"), ts.dump());
   if (ok1 && ok2)
@@ -1829,6 +1930,13 @@ static const DiscField DISC_BAT_INFO[] = {
     {"modelo", "Modelo", "", "", false},
     {"capacidad_nominal_ah", "Capacidad nominal", "Ah", "", false}};
 static const DiscField DISC_SYS_EXTRA[] = {
+    // nombres distintos para que HA no repita entity_id (…_capacidad_real_kwh, …)
+    {"capacidad_ideal_kwh", "Capacidad ideal kWh", "kWh", "energy_storage", true},
+    {"capacidad_real_kwh", "Capacidad real kWh", "kWh", "energy_storage", true},
+    {"capacidad_restante_kwh", "Capacidad restante kWh", "kWh", "energy_storage", true},
+    {"capacidad_consumida_kwh", "Capacidad consumida kWh", "kWh", "energy_storage", true},
+    {"capacidad_real_pct", "Porcentaje de capacidad real", "%", "", true},
+    {"capacidad_consumida_pct", "Porcentaje de capacidad consumida", "%", "", true},
     {"desviacion_soc_max", "Desviación máxima de SOC", "%", "", true},
     {"baterias_activas", "Baterías con comunicación", "", "", true},
     {"baterias_sin_comunicacion", "Baterías sin comunicación", "", "", true},
@@ -2014,6 +2122,7 @@ bool publish_discovery() {
 // le afecta; si el broker no responde, lo reintenta en la siguiente ocasión.
 static string g_discovery_sig;
 void maybe_publish_discovery() {
+  if (!g_config.mqtt_enabled) return; // se publicará al volver a activarlo
   if (!g_config.mqtt_discovery) {
     g_discovery_sig.clear();
     return;
@@ -2233,12 +2342,18 @@ static bool service_healthy() {
 static void availability_thread() {
   while (true) {
     AppConfig cfg = cfg_snapshot();
+    if (!cfg.mqtt_enabled) {
+      mqtt_status("desactivado", "Publicación MQTT desactivada en Configuración");
+      this_thread::sleep_for(chrono::seconds(5));
+      continue;
+    }
     string topic = cfg.mqtt_topic_base + "/estado_app";
     int fd = mqtt_open(cfg, "pylontech_monitor_estado", topic, "offline", 60);
     if (fd < 0) {
       this_thread::sleep_for(chrono::seconds(15));
       continue;
     }
+    mqtt_status("activo", "Conectado a " + cfg.mqtt_broker_ip + ":" + to_string(cfg.mqtt_broker_port));
     string current;
     while (true) {
       string want = service_healthy() ? "online" : "offline";
@@ -2256,7 +2371,8 @@ static void availability_thread() {
         changed = now.mqtt_topic_base != cfg.mqtt_topic_base ||
                   now.mqtt_broker_ip != cfg.mqtt_broker_ip ||
                   now.mqtt_broker_port != cfg.mqtt_broker_port ||
-                  now.mqtt_user != cfg.mqtt_user || now.mqtt_password != cfg.mqtt_password;
+                  now.mqtt_user != cfg.mqtt_user || now.mqtt_password != cfg.mqtt_password ||
+                  now.mqtt_enabled != cfg.mqtt_enabled;
       }
       if (changed) {
         mqtt_close(fd); // desconexión limpia: no dispara el "offline"
@@ -2266,8 +2382,10 @@ static void availability_thread() {
       const char ping[2] = {(char)0xC0, 0x00};
       unsigned char pong[2];
       if (send(fd, ping, 2, MSG_NOSIGNAL) != 2 || !mqtt_recv_exact(fd, pong, 2) ||
-          pong[0] != 0xD0)
+          pong[0] != 0xD0) {
+        mqtt_status("error", "Se ha perdido la conexión con el broker");
         break;
+      }
     }
     if (fd >= 0) close(fd);
     this_thread::sleep_for(chrono::seconds(5));

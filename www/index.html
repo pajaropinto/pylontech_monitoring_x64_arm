@@ -20,9 +20,15 @@
                 Monitor Pylontech
                 <span id="appVersion" class="version"></span>
             </h1>
-            <div class="user-box">
-                <span id="currentUserName"></span>
-                <button class="small" onclick="logout()">Salir</button>
+            <div class="header-right">
+                <div class="user-box">
+                    <span id="currentUserName"></span>
+                    <button class="small" onclick="logout()">Salir</button>
+                </div>
+                <!-- Estado de la conexión con el broker MQTT -->
+                <div id="mqttIndicator" class="mqtt-ind st-conectando" title="">
+                    <span class="dot"></span><span class="txt">MQTT conectando…</span>
+                </div>
             </div>
         </header>
 
@@ -94,6 +100,37 @@
                                 <td id="sys_alarm_b">-</td>
                                 <td id="sys_alarm_c">-</td>
                                 <td id="sys_alarm_g">-</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="card flush">
+                <div class="card-head">
+                    <h2>Capacidad de las baterías</h2>
+                    <span class="card-note" id="cap_note">Nominal del fabricante · útil = nominal × profundidad de descarga × SOH</span>
+                </div>
+                <div class="table-wrap">
+                    <table id="capacityTable" class="data-table">
+                        <thead>
+                            <tr>
+                                <th title="Suma de la capacidad nominal que da el fabricante para cada modelo">Capacidad ideal (kWh)</th>
+                                <th title="Ideal × profundidad de descarga útil × SOH de cada batería">Capacidad real (kWh)</th>
+                                <th title="Capacidad real × SOC del sistema">Capacidad restante (kWh)</th>
+                                <th title="Capacidad real − capacidad restante">Capacidad consumida (kWh)</th>
+                                <th title="Capacidad real ÷ capacidad ideal">% Capacidad real</th>
+                                <th title="Capacidad consumida ÷ capacidad real">% Capacidad consumida</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td id="cap_ideal">-</td>
+                                <td id="cap_real">-</td>
+                                <td id="cap_rest">-</td>
+                                <td id="cap_cons">-</td>
+                                <td id="cap_real_pct">-</td>
+                                <td id="cap_cons_pct">-</td>
                             </tr>
                         </tbody>
                     </table>
@@ -186,11 +223,19 @@
                         <input type="number" id="comm_alarm_failures" min="1" max="20">
                     </div>
                     <div class="config-group">
+                        <label for="dod_percent">Profundidad de descarga útil para la capacidad real (%, fabricante: 95):</label>
+                        <input type="number" id="dod_percent" min="50" max="100" step="1">
+                    </div>
+                    <div class="config-group">
                         <label for="soc_alarm_threshold">Umbral alarma de SOC (puntos sobre la mediana de las de su mismo modelo):</label>
                         <input type="number" id="soc_alarm_threshold" min="0" max="100" step="0.5">
                     </div>
 
                     <div class="form-title">MQTT y Home Assistant</div>
+                    <div class="config-group">
+                        <label for="mqtt_enabled">Publicar en MQTT:</label>
+                        <input type="checkbox" id="mqtt_enabled">
+                    </div>
                     <div class="config-group">
                         <label for="mqtt_broker_ip">IP del Broker MQTT:</label>
                         <input type="text" id="mqtt_broker_ip" placeholder="10.0.0.250">

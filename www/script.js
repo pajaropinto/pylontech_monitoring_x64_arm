@@ -41,6 +41,8 @@ document.addEventListener('DOMContentLoaded', () => {
             'mqtt_discovery',
             'mqtt_discovery_prefix',
             'mqtt_discovery_celdas',
+            'mqtt_enabled',
+            'dod_percent',
             'mqtt_user',
             'mqtt_password'
         ];
@@ -102,6 +104,10 @@ document.addEventListener('DOMContentLoaded', () => {
                         if (['cycles_interval_hours', 'comm_alarm_failures', 'cell_imbalance_mv', 'cells_per_cycle', 'mqtt_publish_interval_s'].includes(field)) {
                             value = parseInt(value, 10);
                             if (isNaN(value)) throw new Error(`El campo "${field}" debe ser un número entero.`);
+                        }
+                        if (field === 'dod_percent') {
+                            value = parseFloat(value);
+                            if (isNaN(value)) throw new Error('La profundidad de descarga debe ser un número.');
                         }
                         if (field === 'soc_alarm_threshold') {
                             value = parseFloat(value);
@@ -222,7 +228,41 @@ function updateSystemTable(data) {
     setAlarmCell('sys_alarm_b', data.alarma_bms);
     setAlarmCell('sys_alarm_c', data.alarma_comunicacion);
     setAlarmCell('sys_alarm_g', data.alarma_general);
+    updateCapacityTable(data);
 }
+
+// Tabla "Capacidad de las baterías" (kWh y %)
+function updateCapacityTable(d) {
+    const f = (v, dec) => (v === undefined || v === null) ? '-' :
+        Number(v).toLocaleString('es-ES', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    document.getElementById('cap_ideal').textContent = f(d.capacidad_ideal_kwh, 2);
+    document.getElementById('cap_real').textContent = f(d.capacidad_real_kwh, 2);
+    document.getElementById('cap_rest').textContent = f(d.capacidad_restante_kwh, 2);
+    document.getElementById('cap_cons').textContent = f(d.capacidad_consumida_kwh, 2);
+    document.getElementById('cap_real_pct').textContent = f(d.capacidad_real_pct, 1);
+    document.getElementById('cap_cons_pct').textContent = f(d.capacidad_consumida_pct, 1);
+}
+
+// === INDICADOR DE ESTADO MQTT (cabecera, en todas las pestañas) ===
+const MQTT_TXT = { activo: 'MQTT activo', error: 'MQTT en error', desactivado: 'MQTT desactivado', conectando: 'MQTT conectando…' };
+function updateMqttIndicator(m) {
+    const el = document.getElementById('mqttIndicator');
+    if (!el) return;
+    if (!m) { el.className = 'mqtt-ind st-error'; el.querySelector('.txt').textContent = 'Sin conexión con la app'; el.title = ''; return; }
+    el.className = 'mqtt-ind st-' + m.estado;
+    el.querySelector('.txt').textContent = MQTT_TXT[m.estado] || m.estado;
+    const fmt = t => t ? new Date(t * 1000).toLocaleString('es-ES') : '-';
+    el.title = (m.detalle || '') + '\nDesde: ' + fmt(m.desde) + (m.ultimo_ok ? '\nÚltima operación correcta: ' + fmt(m.ultimo_ok) : '');
+}
+async function pollMqttStatus() {
+    if (document.hidden) return;
+    try {
+        const r = await fetch('/api/status');
+        if (!r.ok) throw new Error();
+        updateMqttIndicator((await r.json()).mqtt);
+    } catch (e) { updateMqttIndicator(null); }
+}
+document.addEventListener('DOMContentLoaded', () => { pollMqttStatus(); setInterval(pollMqttStatus, 5000); });
 
 function updateBatteryTable(data) {
     const tbody = document.getElementById('batteryTableBody');
