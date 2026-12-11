@@ -1009,3 +1009,45 @@ button.danger:hover {
         grid-template-columns: 1fr;
     }
 }
+
+/* ---------- Cabecera de la tarjeta de batería en UNA línea (5.0) ----------
+   Título, S/N, firmware y valores (V, A, SOC, Δ, estado) caben en una sola
+   línea también con las tarjetas en dos columnas; en pantallas estrechas
+   (móvil) se permite partir la línea. */
+.battery-card .card-head {
+    flex-wrap: nowrap;
+    gap: 10px;
+    padding: 12px 14px;
+    white-space: nowrap;
+}
+
+.battery-card .card-head h3 {
+    font-size: 16px;
+}
+
+.battery-card .battery-title {
+    flex-wrap: nowrap;
+    gap: 10px;
+    min-width: 0;
+}
+
+.battery-card .battery-ident {
+    flex-wrap: nowrap;
+    gap: 8px;
+    font-size: 12px;
+}
+
+.battery-card .battery-meta {
+    flex-wrap: nowrap;
+    gap: 9px;
+    font-size: 13px;
+}
+
+@media (max-width: 900px) {
+    .battery-card .card-head,
+    .battery-card .battery-title,
+    .battery-card .battery-meta {
+        flex-wrap: wrap;
+        white-space: normal;
+    }
+}
