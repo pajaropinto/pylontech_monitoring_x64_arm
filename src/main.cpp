@@ -1037,7 +1037,12 @@ InfoData parse_info_reply(const string &reply, int expected_addr) {
   string line;
   int addr = -1;
   while (getline(iss, line)) {
-    if (!line.empty() && line.back() == '\r') line.pop_back();
+    // La consola real termina las líneas con "\n\r": el \r queda al PRINCIPIO
+    // de la línea siguiente (comprobado en server01 el 2026-12-11)
+    while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+    size_t first = line.find_first_not_of("\r \t");
+    if (first == string::npos) continue;
+    line = line.substr(first);
     size_t colon = line.find(':');
     if (colon == string::npos) continue;
     string key = line.substr(0, colon);
